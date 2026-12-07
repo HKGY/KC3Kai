@@ -105,6 +105,8 @@ Retrieves when needed to apply on components
 				alert_diff           : 59,
 				alert_morale_notif   : true,
 				alert_morale_value   : 40,
+				alert_preset_morale  : false,
+				alert_preset_morale_value : 49,
 				alert_type           : 1,
 				alert_custom         : "",
 				alert_sparkle        : 3,

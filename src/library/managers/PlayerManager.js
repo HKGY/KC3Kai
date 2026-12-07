@@ -474,6 +474,111 @@ Does not include Ships and Gears which are managed by other Managers
 			return this;
 		},
 
+		/* Fleet Presets
+		   Only composition (ship roster IDs) recorded, to track states of ships not in current fleets.
+		------------------------------------------*/
+		getFleetPresets :function(){
+			if(!this.fleetPresets){
+				this.fleetPresets = localStorage.getObject("fleetPresets") || {};
+			}
+			return this.fleetPresets;
+		},
+
+		saveFleetPresets :function(){
+			localStorage.setObject("fleetPresets", this.getFleetPresets());
+			return this;
+		},
+
+		// Convert a raw API preset deck to our record
+		buildFleetPreset :function(apiPreset){
+			return {
+				no: Number(apiPreset.api_preset_no),
+				name: apiPreset.api_name || "",
+				ships: (apiPreset.api_ship || []).filter(id => id > 0),
+			};
+		},
+
+		// Replace all presets with `api_deck` of /preset_deck
+		setFleetPresets :function(apiDeck){
+			this.fleetPresets = {};
+			Object.keys(apiDeck || {}).forEach(key => {
+				const apiPreset = apiDeck[key];
+				if(apiPreset && apiPreset.api_preset_no){
+					const preset = this.buildFleetPreset(apiPreset);
+					this.fleetPresets[preset.no] = preset;
+				}
+			});
+			return this.saveFleetPresets();
+		},
+
+		// Add or replace a preset on /preset_register
+		setFleetPreset :function(apiPreset){
+			if(apiPreset && apiPreset.api_preset_no){
+				const preset = this.buildFleetPreset(apiPreset);
+				this.getFleetPresets()[preset.no] = preset;
+				this.saveFleetPresets();
+			}
+			return this;
+		},
+
+		removeFleetPreset :function(presetNo){
+			delete this.getFleetPresets()[Number(presetNo)];
+			return this.saveFleetPresets();
+		},
+
+		// Move position of a preset, assumed presets between them get shifted.
+		// Will be corrected by next /preset_deck call anyway if this assumption is wrong.
+		moveFleetPreset :function(fromNo, toNo){
+			fromNo = Number(fromNo); toNo = Number(toNo);
+			const presets = this.getFleetPresets(), moved = presets[fromNo];
+			if(!fromNo || !toNo || fromNo === toNo) return this;
+			const step = fromNo < toNo ? 1 : -1;
+			for(let no = fromNo; no !== toNo; no += step){
+				presets[no] = presets[no + step];
+				if(presets[no]) presets[no].no = no; else delete presets[no];
+			}
+			presets[toNo] = moved;
+			if(moved) moved.no = toNo; else delete presets[toNo];
+			return this.saveFleetPresets();
+		},
+
+		/**
+		 * Estimates morale recovering states of all fleet presets.
+		 * Morale values of ships are those known on last home port, they are recovered by 3 per 3 minutes
+		 * at server-side (up to 49), but not known by client until next home port.
+		 * @param threshold - the morale value expected to be recovered to.
+		 * @return array of {no, name, lowest, recoverAt, onSortie}, where `lowest` is the lowest known morale value,
+		 *         `recoverAt` is the local timestamp of all ships estimated to be recovered,
+		 *         `onSortie` is true if any ship is on sortie or exercise, so that values are unreliable.
+		 */
+		getFleetPresetMorales :function(threshold = 49){
+			const presets = this.getFleetPresets();
+			const sortieShips = [];
+			this.fleets.forEach(fleet => {
+				if(fleet.isOnSortieOrPvP()) sortieShips.push(...fleet.ships.filter(id => id > 0));
+			});
+			const lastPortMillis = (this.hq.lastPortTime || 0) * 1000;
+			const serverOffset = (typeof Kcsapi !== "undefined" && Kcsapi.serverOffset) || 0;
+			const tickMillis = 3 * 60 * 1000;
+			return Object.keys(presets).map(key => {
+				const preset = presets[key];
+				const ships = preset.ships.map(id => KC3ShipManager.get(id)).filter(ship => ship.exists());
+				if(!ships.length) return null;
+				const lowest = Math.min(...ships.map(ship => ship.morale));
+				const ticks = Math.ceil(Math.max(0, threshold - lowest) / 3);
+				return {
+					no: preset.no,
+					// preset names are mostly the same default fleet names, so show its number instead
+					name: "#" + preset.no,
+					lowest: lowest,
+					// the same estimation with morale timer of panel: aligned ticks + 30 seconds margin
+					recoverAt: !ticks || !lastPortMillis ? 0 :
+						Math.floor(lastPortMillis / tickMillis) * tickMillis + ticks * tickMillis + (30000 - serverOffset),
+					onSortie: preset.ships.some(id => sortieShips.includes(id)),
+				};
+			}).filter(v => !!v).sort((a, b) => a.no - b.no);
+		},
+
 		saveFleets :function(){
 			localStorage.fleets = JSON.stringify(this.fleets);
 			return this;
