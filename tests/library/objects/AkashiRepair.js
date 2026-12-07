@@ -164,4 +164,41 @@ QUnit.module('Objects > AkashiRepair', function () {
       });
     });
   });
+  QUnit.module('.onPort', {
+    beforeEach() {
+      localStorage.removeItem('akashiRepairStartTime');
+      this.repair = new KC3AkashiRepair();
+      // fleets without any repair ship
+      const ship = { master: () => ({ api_stype: 2, api_ctype: 1 }), hasEquipmentType: () => false };
+      this.fleets = [{ ship: () => ship }];
+    },
+    afterEach() {
+      localStorage.removeItem('akashiRepairStartTime');
+    }
+  }, function () {
+    QUnit.test('starts counter if not tracked yet', function (assert) {
+      this.repair.onPort(this.fleets);
+
+      assert.equal(this.repair.isRunning(), true);
+      assert.ok(this.repair.getElapsed() < 1000);
+    });
+
+    QUnit.test('keeps counter if less than 20 minutes elapsed', function (assert) {
+      const startTime = Date.now() - 19 * 60 * 1000;
+      this.repair.timer.startTime = startTime;
+
+      this.repair.onPort(this.fleets);
+
+      assert.equal(this.repair.timer.startTime, startTime);
+    });
+
+    QUnit.test('restarts counter after 20 minutes even without repair ship', function (assert) {
+      this.repair.timer.startTime = Date.now() - 21 * 60 * 1000;
+
+      this.repair.onPort(this.fleets);
+
+      assert.equal(this.repair.isRunning(), true);
+      assert.ok(this.repair.getElapsed() < 1000);
+    });
+  });
 });

@@ -77,13 +77,13 @@ NOTE2: Asahi Kai has implemented since 2023-8, who can start and 'boost' home po
   // Listener for api_port/port
   KC3AkashiRepair.prototype.onPort = function (fleets) {
     fleets.forEach(KC3AkashiRepair.updateRepairTimeModifier);
-    if (this.timer.getElapsed().canDoRepair()) {
-      var akashiFlagExists = fleets.some(KC3AkashiRepair.hasRepairFlagship);
-      if (akashiFlagExists) {
-        this.timer.start();
-      } else {
-        this.timer.stop();
-      }
+    // Server-side counter is account-wide and keeps running even no repair ship in any fleet,
+    // it gets reset on entering home port once 20 minutes elapsed, repaired or not.
+    // Fleet preset expanding does not reset it, so repair ship can be deployed afterwards.
+    // If counter never tracked, start one from now on as an estimation,
+    // which will be in sync with server after any 20 minutes without home port visited.
+    if (!this.timer.isRunning() || this.timer.getElapsed().canDoRepair()) {
+      this.timer.start();
     }
   };
 

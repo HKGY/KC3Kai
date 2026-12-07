@@ -9,6 +9,7 @@
     "version",
     "hqInfoPage",
     "rankPtsMode",
+    "dockingOverSparkle",
     "air_combined",
     "KC3DBSubmission_enabled",
     "salt_list",

@@ -49,13 +49,11 @@ Manages the timer for the player's Nosaki sparkling mechanic.
 
   // Listener for api_port/port
   KC3NosakiSparkle.prototype.onPort = function (fleets) {
-    if (this.timer.getElapsed().canDoSparkle()) {
-      var sparklerFlagExists = fleets.some(KC3NosakiSparkle.getSparklerPosition);
-      if (sparklerFlagExists) {
-        this.timer.start();
-      } else {
-        this.timer.stop();
-      }
+    // Like anchorage repair, server-side counter keeps running even no sparkler in any fleet (or not owned),
+    // it gets reset on entering home port once 15 minutes elapsed, sparkled or not.
+    // If counter never tracked, start one from now on as an estimation.
+    if (!this.timer.isRunning() || this.timer.getElapsed().canDoSparkle()) {
+      this.timer.start();
     }
   };
 
