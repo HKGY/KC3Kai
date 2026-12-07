@@ -105,7 +105,80 @@
     focusTab();
   }
 
+  /*--------------------------------------------------------*/
+  /* Lead alerts of home port counters (anchorage repair, homeport supply),
+   * which keep running even if no repair ship / sparkler in fleets,
+   * to remind player some seconds before counter reaching its threshold. */
+
+  const MS_PER_MINUTE = 60 * 1000;
+  const lastCounterElapsed = {};
+  const leadCounters = {
+    akashi: {
+      counter: () => PlayerManager.akashiRepair,
+      threshold: 20 * MS_PER_MINUTE,
+      iconUrl: '/assets/img/items/26.png',
+    },
+    nosaki: {
+      counter: () => PlayerManager.nosakiSparkle,
+      threshold: 15 * MS_PER_MINUTE,
+      iconUrl: '/assets/img/ui/foodsup.png',
+    },
+  };
+
+  /** @return configured lead seconds of specified counter, 0 if turned off */
+  function getCounterLeadSeconds(key) {
+    const lead = Number(ConfigManager['alert_lead_' + key]) || 0;
+    const seconds = lead < 0 ? Number(ConfigManager['alert_lead_custom_' + key]) || 0 : lead;
+    return Math.max(0, seconds);
+  }
+
+  /**
+   * @return true if counter has just passed the lead time point since last check.
+   * No alert on the first check (eg: panel just opened), or threshold already reached.
+   */
+  function isCounterLeadReached(key, elapsedMs, thresholdMs, leadSeconds) {
+    const last = lastCounterElapsed[key];
+    lastCounterElapsed[key] = elapsedMs;
+    const leadPoint = thresholdMs - leadSeconds * 1000;
+    return leadSeconds > 0 && leadPoint > 0
+      && last !== undefined && last < leadPoint
+      && elapsedMs >= leadPoint && elapsedMs < thresholdMs;
+  }
+
+  /** Should be invoked every second by panel UI timer */
+  function checkCounterLeads() {
+    Object.keys(leadCounters).forEach(key => {
+      const def = leadCounters[key], counter = def.counter();
+      if (!counter || !counter.isRunning()) {
+        delete lastCounterElapsed[key];
+        return;
+      }
+      const leadSeconds = getCounterLeadSeconds(key);
+      if (isCounterLeadReached(key, counter.getElapsed(), def.threshold, leadSeconds)) {
+        notifyCounterLead(key, leadSeconds);
+      }
+    });
+  }
+
+  /** On event of counter about to reach its threshold */
+  function notifyCounterLead(key, leadSeconds) {
+    const def = leadCounters[key];
+    const termKey = 'DesktopNotifyCounterLead' + key.charAt(0).toUpperCase() + key.slice(1);
+    playSound(ConfigManager.alert_type_lead, ConfigManager.alert_custom_lead);
+    notifyDesktop('lead_' + key, {
+      type: 'basic',
+      title: KC3Meta.term(termKey + 'Title'),
+      message: KC3Meta.term(termKey + 'Message').format(leadSeconds, def.threshold / MS_PER_MINUTE),
+      iconUrl: def.iconUrl
+    });
+    focusTab();
+  }
+
   window.KC3Notification = {
+    getCounterLeadSeconds,
+    isCounterLeadReached,
+    checkCounterLeads,
+    notifyCounterLead,
     playSound,
     focusTab,
     notifyDesktop,
