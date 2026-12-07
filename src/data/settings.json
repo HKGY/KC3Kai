@@ -651,6 +651,22 @@
 				"options" : { "placeholder" : "http://" }
 			},
 			{
+				"id" : "info_akashi_counter",
+				"name" : "SettingsAkashiCounterAlways",
+				"type" : "check",
+				"options" : {
+					"tooltip": "SettingsCounterAlwaysTip"
+				}
+			},
+			{
+				"id" : "info_nosaki_counter",
+				"name" : "SettingsNosakiCounterAlways",
+				"type" : "check",
+				"options" : {
+					"tooltip": "SettingsCounterAlwaysTip"
+				}
+			},
+			{
 				"id" : "alert_type_exped",
 				"name" : "SettingsSoundTypeExped",
 				"type" : "radio",

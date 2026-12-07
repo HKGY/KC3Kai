@@ -4871,12 +4871,30 @@
 			akashiTick = docking.akashiCheck;
 			docking    = docking.docking;
 		}
+		else {
+			// keep last known states if only timer values or display type updated
+			akashiTick = koskElm.data("tick") || akashiTick;
+		}
 		if(typeof docking !== "undefined") dockElm.data("value", Math.ceil(docking));
 		if(typeof  akashi !== "undefined") koskElm.data("value", Math.ceil( akashi));
 		koskElm.data("tick", akashiTick);
 		[dockElm, koskElm].forEach(function(elm){
 			var title = "";
 			elm.removeClass("good bad");
+			// No repair ship as flagship of viewed fleet(s), but the counter is still running server-side,
+			// so show time elapsed instead, as repair ship can be deployed later by expanding fleet preset
+			if(elm === koskElm && ConfigManager.info_akashi_counter
+				&& !akashiTick[2] && PlayerManager.akashiRepair.isRunning()) {
+				elm.text(String(
+					Math.hrdInt("floor", PlayerManager.akashiRepair.getElapsed() || 0, 3, 1)
+				).toHHMMSS());
+				if(PlayerManager.akashiRepair.canDoRepair()) elm.addClass("good");
+				elm.attr("titlealt", "{0}: {1}".format(
+					KC3Meta.term("PanelHighestAkashi"),
+					String(elm.data("value") || 0).toHHMMSS()
+				)).lazyInitTooltip();
+				return;
+			}
 			switch (ConfigManager.timerDisplayType) {
 			case 1:
 				elm.text(String(elm.data("value")).toHHMMSS());
@@ -4907,24 +4925,27 @@
 		let moduleDocking = $(".module.status .status_docking");
 		let timerText = $(".module.status .status_nosaki .status_text");
 		let timerIcon = $(".module.status .status_nosaki img");
-		const sparkleProgress = PlayerManager.fleets.some(fleet => fleet.hasNosakiMark())
+		// The counter keeps running server-side even no sparkler in any fleet, so always show it
+		const hasSparkler = PlayerManager.fleets.some(fleet => fleet.hasNosakiMark());
+		const sparkleProgress = ConfigManager.info_nosaki_counter || hasSparkler
 			? Math.hrdInt("floor", PlayerManager.nosakiSparkle.getElapsed() || 0, 3, 1)
 			: 0;
 		const secPerTick = 15 * 60;
 		const ticks = Math.floor(sparkleProgress / secPerTick);
 		timerText.text(String(sparkleProgress).toHHMMSS());
 		
+		const shownTicks = Math.min(ticks, 2);
+		if (timerIcon.data("ticks") !== shownTicks) {
+			timerIcon.data("ticks", shownTicks);
+			timerIcon.attr("src", "/assets/img/ui/foodsup" + (shownTicks ? "" : "-x") + ".png");
+			timerText.css("color", ["white", "yellow", "orange"][shownTicks]);
+		}
+
 		if (ticks === 0) {
-			if (sparkleNotif !== 0) {
-				sparkleNotif = 0;
-				timerIcon.attr("src", "/assets/img/ui/foodsup-x.png");
-				timerText.css("color", "white");
-			}
-		} else if (sparkleNotif < ticks) {
+			sparkleNotif = 0;
+		} else if (sparkleNotif < ticks && hasSparkler) {
+			// Notify only if there is a working sparkler in fleets
 			sparkleNotif++;
-			const textColor = ticks === 1 ? "yellow" : "orange";
-			timerIcon.attr("src", "/assets/img/ui/foodsup.png");
-			timerText.css("color", textColor);
 			// Config option for each tick
 			const tickNotif = [[1, 2], [1, 3]];
 			const selectedNotif = ConfigManager.alert_sparkle;
