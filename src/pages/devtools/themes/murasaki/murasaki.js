@@ -179,6 +179,7 @@
 		uiTimerLastUpdated = Date.now();
 		// Basic Timer Stat
 		KC3TimerManager.update();
+		KC3Notification.checkPresetMorale();
 
 		// Docking ~ Akashi Timer Stat
 		let scopedFleetIds = [];
