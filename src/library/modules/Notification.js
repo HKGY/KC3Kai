@@ -105,12 +105,33 @@
     focusTab();
   }
 
+  /**
+   * On event of a battle (sortie or exercise) ended, or paused by night battle decision screen,
+   * where game is waiting for player's input.
+   */
+  function notifyBattleEnd(isNightDecision = false) {
+    const canNotify = !!ConfigManager.alert_battle_end;
+    if (!canNotify) {
+      return;
+    }
+
+    playSound(ConfigManager.alert_type_battle, ConfigManager.alert_custom_battle);
+    notifyDesktop('battle', {
+      type: 'basic',
+      title: KC3Meta.term('DesktopNotifyBattleEndTitle'),
+      message: KC3Meta.term(isNightDecision ? 'DesktopNotifyBattleNightMessage' : 'DesktopNotifyBattleEndMessage'),
+      iconUrl: '/assets/img/quests/sortie.jpg'
+    });
+    focusTab();
+  }
+
   window.KC3Notification = {
     playSound,
     focusTab,
     notifyDesktop,
     notifyMorale,
     notifySparkle,
+    notifyBattleEnd,
   };
 
 })();

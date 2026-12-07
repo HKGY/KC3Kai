@@ -62,6 +62,7 @@ Listens to network history and triggers callback if game events happen
 			time: undefined,
 			identifier: undefined,
 			resultRecieved: false,
+			endNotified: false,
 		},
 		submissionModuleNames: [
 			"PoiDBSubmission",
@@ -313,6 +314,11 @@ Listens to network history and triggers callback if game events happen
 				})).execute();
 				// console.debug("Battle end SE detected, focus on game tab requested");
 			}
+			// The same shutter SE also used to notify player that battle has ended (or waiting for night battle decision),
+			// so that it will be earlier than battle result API call, and able to cover night battle decision screen.
+			if(KC3Network.battleEvent.entered && urlPath.includes("/resources/se/217.")){
+				KC3Network.notifyBattleEnd(true);
+			}
 			// Try to detect gadget server HTTP 403 error
 			if(requestUrl.includes("/w00g.kancolle-server.com/gadget_html5/js/") && har.response.status == 403){
 				console.warn("Gadget server block detected", har.serverIPAddress, har.request, har.response);
@@ -336,6 +342,27 @@ Listens to network history and triggers callback if game events happen
 			this.battleEvent.time = time;
 			this.battleEvent.identifier = identifier;
 			this.battleEvent.resultRecieved = isResultReceived;
+			if(isEntered){
+				// A new battle phase (day or night) started
+				this.battleEvent.endNotified = false;
+			} else if(isResultReceived){
+				// Fallback for no shutter SE detected, eg: in-game SE volume is off
+				this.notifyBattleEnd(false);
+			}
+		},
+
+		/**
+		 * Notify player that current battle phase has ended and game is waiting for inputs.
+		 * Only once per battle phase, either on shutter SE requested or on battle result API call received.
+		 * @param bySE - true if triggered by SE request, which could be night battle decision screen instead.
+		 */
+		notifyBattleEnd :function(bySE = false){
+			if(this.battleEvent.endNotified) { return; }
+			this.battleEvent.endNotified = true;
+			if(typeof KC3Notification === "undefined") { return; }
+			// Night battle decision screen only possible after a day battle before result received
+			const isNightDecision = bySE && this.battleEvent.time === "day";
+			KC3Notification.notifyBattleEnd(isNightDecision);
 		},
 
 		/**
