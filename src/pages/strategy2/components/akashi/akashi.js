@@ -294,7 +294,7 @@
          * Costs of some levels are different from others in the same range, eg: extra items consumed since +7,
          * they are shown in additional lines after the line of their range, grouped by the same costs.
          */
-        levelLines(itemId, imp) {
+        levelLines(itemId, imp, resArr) {
           const groups = [];
           Object.keys(imp.levels || {}).map(Number).sort((a, b) => a - b).forEach((level) => {
             const row = imp.levels[level], last = groups[groups.length - 1];
@@ -319,6 +319,17 @@
             const label = "\u2605+" + (single ? group.from : "{0}~+{1}".format(group.from, group.to));
             const line = this.starLine(itemId, stars, label, group.row);
             line.range = group.from < 6 ? "0_5" : "6_9";
+            // Only show what are different from the line of range, mostly extra consumed items
+            const rangeRow = resArr[group.from < 6 ? 1 : 2] || [];
+            const toItems = (row) => (Array.isArray(row[4]) ? row[4] : [[row[4], row[5]]])
+              .filter((res) => destructConsumeResource(res[0], res[1])[0] !== null);
+            const rangeItems = toItems(rangeRow).map((res) => JSON.stringify(res));
+            const levelItems = toItems(group.row);
+            const isExtra = levelItems.map((res) => !rangeItems.includes(JSON.stringify(res)));
+            if (isExtra.filter((v) => v).length === levelItems.length - rangeItems.length) {
+              line.consumed = line.consumed.filter((_, index) => isExtra[index]);
+              line.sameCosts = [0, 1, 2, 3].every((index) => group.row[index] === rangeRow[index]);
+            }
             return line;
           });
         },
@@ -349,7 +360,7 @@
             .filter(([stars]) => stars !== "max" || hasUpgrade)
             .map(([stars, label, index]) => this.starLine(itemId, stars, label, resArr[index] || []));
           const rangeLineCount = lines.length;
-          this.levelLines(itemId, imp).forEach((levelLine) => {
+          this.levelLines(itemId, imp, resArr).forEach((levelLine) => {
             // after the line of its range and lines of lower levels in the same range
             let index = lines.findIndex((line) => line.stars === levelLine.range);
             while (index + 1 < lines.length && lines[index + 1].range === levelLine.range) index++;

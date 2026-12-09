@@ -60,10 +60,10 @@
             </div>
             <div v-for="line in box.lines" :key="line.stars" class="eq_res_line" :class="['plus' + line.stars, { insufficient: line.insufficient, locked: line.locked && !line.insufficient }]">
               <div class="eq_res_label" :class="['plus' + line.stars, { insufficient: line.labelInsufficient }]" :title="line.labelTitle">{{ line.label }}</div>
-              <div class="eq_res_icon devmats"><img src="/assets/img/client/devmat.png"></div>
-              <div class="eq_res_value devmats"><span class="val" :class="{ insufficient: line.devmats.insufficient }">{{ line.devmats.val }}</span> <span class="cnt">{{ line.devmats.cnt }}</span></div>
-              <div class="eq_res_icon screws"><img src="/assets/img/client/screws.png"></div>
-              <div class="eq_res_value screws"><span class="val" :class="{ insufficient: line.screws.insufficient }">{{ line.screws.val }}</span> <span class="cnt">{{ line.screws.cnt }}</span></div>
+              <div class="eq_res_icon devmats" :style="line.sameCosts ? 'visibility:hidden' : null"><img src="/assets/img/client/devmat.png"></div>
+              <div class="eq_res_value devmats" :style="line.sameCosts ? 'visibility:hidden' : null"><span class="val" :class="{ insufficient: line.devmats.insufficient }">{{ line.devmats.val }}</span> <span class="cnt">{{ line.devmats.cnt }}</span></div>
+              <div class="eq_res_icon screws" :style="line.sameCosts ? 'visibility:hidden' : null"><img src="/assets/img/client/screws.png"></div>
+              <div class="eq_res_value screws" :style="line.sameCosts ? 'visibility:hidden' : null"><span class="val" :class="{ insufficient: line.screws.insufficient }">{{ line.screws.val }}</span> <span class="cnt">{{ line.screws.cnt }}</span></div>
               <div v-for="(consumed, index) in line.consumed" :key="index" class="consumed_item" :class="{ extra_consumed: index > 0 }">
                 <div class="eq_res_icon consumed_icon" :class="consumed.useitem ? 'useitem' : 'hover'">
                   <img :src="consumed.icon" @click="!consumed.useitem && openGear(consumed.id, $event)">

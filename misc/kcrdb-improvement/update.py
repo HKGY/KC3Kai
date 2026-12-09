@@ -69,14 +69,20 @@ def band_row(latest_by_level):
     """
     Costs of a level may be changed by game updates, so the latest record of each level wins.
     Some recipes consume extra items on higher levels of a band (eg: ★7~9), but WCTF format keeps one row
-    per band only: the one most levels share, the lower level on ties. Rows of levels different from that
-    are put into an additional property `levels` of the improvement: {"<level>": row}
+    per band only: the common part of all levels if there is such a row (so that other levels only consume
+    extra items), otherwise the one most levels share, the lower level on ties.
+    Rows of levels different from that are put into an additional property `levels`: {"<level>": row}
     """
     total = collections.Counter(); first = {}
     for level in sorted(latest_by_level):
         key = latest_by_level[level]
         total[key] += 1; first.setdefault(key, level)
-    return json.loads(max(total, key=lambda k: (total[k], -first[k])))
+    rows = {key: json.loads(key) for key in total}
+    items = lambda row: [i for i in row[4] if i[0] is not None]
+    common = [key for key, row in rows.items() if all(
+        o[:4] == row[:4] and all(i in items(o) for i in items(row)) for o in rows.values())]
+    if common: return rows[common[0]]
+    return rows[max(total, key=lambda k: (total[k], -first[k]))]
 
 def load_existing(path):
     existing = {}
