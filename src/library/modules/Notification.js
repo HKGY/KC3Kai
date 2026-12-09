@@ -194,7 +194,68 @@
     focusTab();
   }
 
+  /*--------------------------------------------------------*/
+  /* Morale recovery of ships in fleet presets, which might not be in current fleets */
+
+  const presetMoraleStates = {};
+
+  /**
+   * Should be invoked every second by panel UI timer.
+   * Notifies once when all ships of a fleet preset estimated to be recovered to configured morale value.
+   * @return text lines of presets still recovering, for tooltips. Empty string if nothing or turned off.
+   */
+  function checkPresetMorale() {
+    if (!ConfigManager.alert_preset_morale) {
+      return '';
+    }
+    const threshold = Number(ConfigManager.alert_preset_morale_value) || 49;
+    const now = Date.now(), recovered = [], lines = [], seen = {};
+    PlayerManager.getFleetPresetMorales(threshold).forEach(preset => {
+      seen[preset.no] = true;
+      // morale values of ships in battle are unreliable, wait for next home port
+      if (preset.onSortie) { return; }
+      if (preset.lowest >= threshold) {
+        delete presetMoraleStates[preset.no];
+        return;
+      }
+      const state = presetMoraleStates[preset.no] || (presetMoraleStates[preset.no] = {});
+      if (now < preset.recoverAt) {
+        state.pending = true;
+        state.notified = false;
+        lines.push(KC3Meta.term('PanelPresetMoraleLine').format(
+          preset.name, preset.lowest, threshold, new Date(preset.recoverAt).toTimeString().slice(0, 5)
+        ));
+      } else if (state.pending && !state.notified) {
+        // no alert if recovering not seen, eg: panel just opened with outdated data
+        state.notified = true;
+        recovered.push(preset);
+      }
+    });
+    Object.keys(presetMoraleStates).forEach(no => {
+      if (!seen[no]) { delete presetMoraleStates[no]; }
+    });
+    if (recovered.length) {
+      notifyPresetMorale(recovered, threshold);
+    }
+    return lines.length ? [KC3Meta.term('PanelPresetMoraleTitle')].concat(lines).join('\n') : '';
+  }
+
+  /** On event of all ships in fleet presets estimated to be recovered to expected morale */
+  function notifyPresetMorale(presets, threshold) {
+    playSound(ConfigManager.alert_type, ConfigManager.alert_custom);
+    notifyDesktop('preset_morale', {
+      type: 'basic',
+      title: KC3Meta.term('DesktopNotifyPresetMoraleTitle'),
+      message: KC3Meta.term('DesktopNotifyPresetMoraleMessage')
+        .format(presets.map(p => p.name).join(', '), threshold),
+      iconUrl: '/assets/img/ui/morale.png'
+    });
+    focusTab();
+  }
+
   window.KC3Notification = {
+    checkPresetMorale,
+    notifyPresetMorale,
     getCounterLeadSeconds,
     isCounterLeadReached,
     checkCounterLeads,

@@ -585,6 +585,25 @@
 				"options" : { "label" : "" }
 			},
 			{
+				"id" : "alert_preset_morale",
+				"name" : "SettingsPresetMoraleNotif",
+				"type" : "check",
+				"options" : {
+					"tooltip": "SettingsPresetMoraleNotifTip"
+				}
+			},
+			{
+				"id" : "alert_preset_morale_value",
+				"name" : "SettingsPresetMoraleValue",
+				"type" : "small_text",
+				"bound" : {
+					"min" :  1,
+					"max" : 49,
+					"type": "Integer"
+				},
+				"options" : { "label" : "" }
+			},
+			{
 				"id" : "alert_type",
 				"name" : "SettingsSoundTypeMorale",
 				"type" : "radio",

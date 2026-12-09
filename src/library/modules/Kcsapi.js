@@ -666,16 +666,19 @@ Previously known as "Reactor"
 		// List Presets
 		"api_get_member/preset_deck":function(params, response, headers){
 			const maxSlots = response.api_data.api_max_num;
+			PlayerManager.setFleetPresets(response.api_data.api_deck);
 			console.log("Listed Presets", maxSlots, response.api_data.api_deck);
 		},
 		
 		// Register a Preset
 		"api_req_hensei/preset_register":function(params, response, headers){
+			PlayerManager.setFleetPreset(response.api_data);
 			console.log("Registered Preset", params.api_preset_no, params.api_deck_id, response.api_data);
 		},
 		
 		// Remove a Preset
 		"api_req_hensei/preset_delete":function(params, response, headers){
+			PlayerManager.removeFleetPreset(params.api_preset_no);
 			console.log("Deleted Preset", params.api_preset_no);
 		},
 		
@@ -705,6 +708,7 @@ Previously known as "Reactor"
 		
 		// Update position of a fleet Preset
 		"api_req_hensei/preset_order_change":function(params, response, headers){
+			PlayerManager.moveFleetPreset(params.api_preset_from, params.api_preset_to);
 			console.log("Moved Preset position from", params.api_preset_from, "to", params.api_preset_to);
 		},
 		

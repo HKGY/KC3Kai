@@ -181,6 +181,12 @@
 		KC3TimerManager.update();
 		// Lead alerts of Akashi / Nosaki counters
 		KC3Notification.checkCounterLeads();
+		// Morale recovery of fleet presets, show those still recovering in tooltip of morale status
+		const presetMoraleTip = KC3Notification.checkPresetMorale();
+		const moraleBox = $(".module.status .status_morale");
+		if(moraleBox.data("presetTip") !== presetMoraleTip) {
+			moraleBox.data("presetTip", presetMoraleTip).attr("title", presetMoraleTip).lazyInitTooltip();
+		}
 
 		// Docking ~ Akashi Timer Stat
 		let scopedFleetIds = [];

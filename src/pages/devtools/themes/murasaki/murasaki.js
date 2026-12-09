@@ -181,6 +181,7 @@
 		KC3TimerManager.update();
 		// Lead alerts of Akashi / Nosaki counters
 		KC3Notification.checkCounterLeads();
+		KC3Notification.checkPresetMorale();
 
 		// Docking ~ Akashi Timer Stat
 		let scopedFleetIds = [];

@@ -187,6 +187,7 @@ Instantiate-able class to represent one player
 		localStorage.removeItem("lastResource");
 		localStorage.removeItem("lastUseitem");
 		localStorage.removeItem("lastExperience");
+		localStorage.removeItem("fleetPresets");
 		localStorage.removeItem("akashiRepairStartTime");
 		localStorage.removeItem("nosakiSparkleStartTime");
 		localStorage.removeItem("baseConvertingSlots");
