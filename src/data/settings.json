@@ -803,6 +803,35 @@
 				"options" : { "placeholder" : "http://" }
 			},
 			{
+				"id" : "alert_battle_end",
+				"name" : "SettingsBattleEndNotif",
+				"type" : "check",
+				"options" : {
+					"tooltip": "SettingsBattleEndNotifTip"
+				}
+			},
+			{
+				"id" : "alert_type_battle",
+				"name" : "SettingsSoundTypeBattleEnd",
+				"type" : "radio",
+				"options" : {
+					"choices" : [
+						[ 0, "None" ],
+						[ 1, "SettingsSFXpop" ],
+						[ 3, "SettingsSFXding" ],
+						[ 4, "SettingsSFXdong" ],
+						[ 5, "SettingsSFXbell" ],
+						[ 2, "SettingsCustom" ]
+					]
+				}
+			},
+			{
+				"id" : "alert_custom_battle",
+				"name" : "SettingsCustomSound",
+				"type" : "long_text",
+				"options" : { "placeholder" : "http://" }
+			},
+			{
 				"id" : "alert_desktop",
 				"name" : "SettingsDesktopNotif",
 				"type" : "check",
