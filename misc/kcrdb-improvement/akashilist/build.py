@@ -41,11 +41,17 @@ def build_gear(gid, routes, warn):
                 req = [[s['days'], (sid if s['name'] not in ('-', '') else False)] for s, sid in members]
             else:
                 req = [[[True] * 7, False]]
-            entries.append({
+            entry = {
                 'upgrade': [up, src.get('upgrade_star', 0)] if up else False,
                 'req': req,
                 'resource': [r['res'], res_row(r0), res_row(r6), res_row(rmax if up else None)],
-            })
+            }
+            # extra items consumed on some levels of +6 ~ +9
+            if r6.get('extra'):
+                entry['levels'] = collections.OrderedDict((level, res_row({
+                    'dev': r6['dev'], 'screw': r6['screw'], 'items': r6['items'] + extra,
+                })) for level, extra in sorted(r6['extra'].items(), key=lambda kv: int(kv[0])))
+            entries.append(entry)
     return entries
 def main(raw_path, out_path):
     raw = json.load(open(raw_path, encoding='utf8'))
