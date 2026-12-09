@@ -555,7 +555,20 @@
 								}
 								showDevScrew(stars, group.row[0], group.row[1], group.row[2], group.row[3]);
 								checkDevScrew(stars, itemId, group.row[1], group.row[2]);
-								showConsumedItemList(stars, group.row[4], group.row[5]);
+								// Only show what are different from the line of range, mostly extra consumed items
+								const rangeRow = resArr[group.from < 6 ? 1 : 2] || [];
+								const toItems = (row) => (Array.isArray(row[4]) ? row[4] : [[row[4], row[5]]])
+									.filter(res => destructConsumeResource(res[0], res[1])[0] !== null);
+								const rangeItems = toItems(rangeRow).map(res => JSON.stringify(res));
+								const levelItems = toItems(group.row);
+								const extraItems = levelItems.filter(res => !rangeItems.includes(JSON.stringify(res)));
+								const isExtraOnly = extraItems.length === levelItems.length - rangeItems.length;
+								if(isExtraOnly && [0, 1, 2, 3].every(i => group.row[i] === rangeRow[i])){
+									$(".eq_res_icon.devmats,.eq_res_value.devmats,.eq_res_icon.screws,.eq_res_value.screws", levelLine)
+										.css("visibility", "hidden");
+								}
+								showConsumedItemList(stars, isExtraOnly ?
+									(extraItems.length ? extraItems : [[null, 0]]) : group.row[4], group.row[5]);
 							});
 							if(imp.upgrade && imp.upgrade[0] > 0){
 								showDevScrew("max", resArr[3][0], resArr[3][1], resArr[3][2], resArr[3][3]);
