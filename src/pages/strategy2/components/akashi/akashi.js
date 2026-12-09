@@ -131,6 +131,9 @@
             counts.star0_5 += (!gear.stars || gear.stars < 6) & 1;
             counts.star6_9 += (gear.stars >= 6 && gear.stars < 10) & 1;
             counts.starmax += (gear.stars == 10) & 1;
+            // amount of every single level, for costs different from others in the same range
+            counts.byLevel = counts.byLevel || {};
+            counts.byLevel[gear.stars || 0] = (counts.byLevel[gear.stars || 0] || 0) + 1;
             counts.unequipped += 1 & !held;
             counts.free += 1 & (!gear.lock && !held);
             counts.freestar0 += 1 & (!gear.stars && !gear.lock && !held);
@@ -287,6 +290,38 @@
           });
           return line;
         },
+        /**
+         * Costs of some levels are different from others in the same range, eg: extra items consumed since +7,
+         * they are shown in additional lines after the line of their range, grouped by the same costs.
+         */
+        levelLines(itemId, imp) {
+          const groups = [];
+          Object.keys(imp.levels || {}).map(Number).sort((a, b) => a - b).forEach((level) => {
+            const row = imp.levels[level], last = groups[groups.length - 1];
+            if (!Array.isArray(row) || level < 0 || level > 9) return;
+            if (last && last.to === level - 1 && (level < 6) === (last.from < 6)
+              && JSON.stringify(last.row) === JSON.stringify(row)) {
+              last.to = level;
+            } else {
+              groups.push({ from: level, to: level, row });
+            }
+          });
+          return groups.map((group) => {
+            const single = group.from === group.to;
+            const stars = single ? String(group.from) : "{0}_{1}".format(group.from, group.to);
+            const counts = this.instances[itemId];
+            if (counts) {
+              counts["star" + stars] = 0;
+              for (let level = group.from; level <= group.to; level++) {
+                counts["star" + stars] += (counts.byLevel || {})[level] || 0;
+              }
+            }
+            const label = "\u2605+" + (single ? group.from : "{0}~+{1}".format(group.from, group.to));
+            const line = this.starLine(itemId, stars, label, group.row);
+            line.range = group.from < 6 ? "0_5" : "6_9";
+            return line;
+          });
+        },
         /** One improvement way: materials, the star lines and the upgrade. */
         resourceBox(itemId, imp, dayIdx, improveCount) {
           const resArr = imp.resource || [[]];
@@ -313,6 +348,13 @@
           const lines = STAR_LINES
             .filter(([stars]) => stars !== "max" || hasUpgrade)
             .map(([stars, label, index]) => this.starLine(itemId, stars, label, resArr[index] || []));
+          const rangeLineCount = lines.length;
+          this.levelLines(itemId, imp).forEach((levelLine) => {
+            // after the line of its range and lines of lower levels in the same range
+            let index = lines.findIndex((line) => line.stars === levelLine.range);
+            while (index + 1 < lines.length && lines[index + 1].range === levelLine.range) index++;
+            lines.splice(index + 1, 0, levelLine);
+          });
           let next = null;
           if (hasUpgrade) {
             const upgradedItem = KC3Master.slotitem(imp.upgrade[0]);
@@ -333,7 +375,7 @@
             material,
             lines,
             next,
-            insufficient: material.insufficient || insufficientLines >= STAR_LINES.length,
+            insufficient: material.insufficient || insufficientLines >= STAR_LINES.length + lines.length - rangeLineCount,
           };
         },
         buildItem(itemId) {
