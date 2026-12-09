@@ -64,6 +64,7 @@
                 <div v-if="line.note" class="level_extra"><span class="level_label">{{ line.note }}</span></div>
                 <div v-for="extra in line.extras" :key="extra.stars" class="level_extra">
                   <span class="level_label" :class="{ insufficient: extra.labelInsufficient }" :title="extra.labelTitle">{{ extra.label }}</span>
+                  <span v-if="extra.unknown" class="name">?</span>
                   <template v-for="(consumed, index) in extra.consumed" :key="index">
                     <img :src="consumed.icon" :title="consumed.title">
                     <span class="name" :title="consumed.title">{{ consumed.name }}</span>
