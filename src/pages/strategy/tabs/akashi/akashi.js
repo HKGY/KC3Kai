@@ -588,6 +588,9 @@
 											: KC3Meta.itemIcon((consumedItem.api_type || [])[3]))
 											.attr("title", "[{0}] {1}".format(isUseitem ? consumedItem[0] : consumedItem.api_id, name))
 											.appendTo(extraBox);
+										$("<span/>").addClass("name").text(name)
+											.attr("title", "[{0}] {1}".format(isUseitem ? consumedItem[0] : consumedItem.api_id, name))
+											.appendTo(extraBox);
 										$("<span/>").addClass("cnt").text("x{0}".format(toAmountStr(itemCount)))
 											.toggleClass("insufficient", isInsufficient)
 											.toggleClass("locked", !isUseitem && !isInsufficient && !(counts.freestar0 >= itemCount))
