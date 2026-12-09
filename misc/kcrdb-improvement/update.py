@@ -65,24 +65,71 @@ def cost_row(d):
             items.append([fmt % d[id_key] if fmt else d[id_key], d[num_key]])
     return [d['api_req_buildkit'], d['api_certain_buildkit'], d['api_req_remodelkit'], d['api_certain_remodelkit'], items or [[None, 0]]]
 
-def band_row(latest_by_level):
+def normalize_costs(gear_recipes, b):
     """
-    Costs of a level may be changed by game updates, so the latest record of each level wins.
-    Some recipes consume extra items on higher levels of a band (eg: ★7~9), but WCTF format keeps one row
-    per band only: the common part of all levels if there is such a row (so that other levels only consume
-    extra items), otherwise the one most levels share, the lower level on ties.
-    Rows of levels different from that are put into an additional property `levels`: {"<level>": row}
+    Decides costs of range `b` (0: +0~+5, 1: +6~+9, 2: max) for all recipes of a gear:
+      - Devmats and screws never differ by level in a range. They were changed by game updates though, and
+        records before and after the change are mixed. A change is recognized if a recipe was seen with new
+        amounts after old ones, and old ones were never seen again for the gear; then all recipes of the gear
+        follow it, even those without recent records.
+      - Some levels (+7 ~ +9 in fact) consume extra items besides those of the range.
+    Sets `bands[b]` to the row of the range: the most seen amounts with items shared by all its levels,
+    and `overrides[b]` to {"<level>": row} of levels consuming extra items.
+    Records fitting neither are ignored and counted.
     """
-    total = collections.Counter(); first = {}
-    for level in sorted(latest_by_level):
-        key = latest_by_level[level]
-        total[key] += 1; first.setdefault(key, level)
-    rows = {key: json.loads(key) for key in total}
+    nums = lambda row: tuple(row[:4])
     items = lambda row: [i for i in row[4] if i[0] is not None]
-    common = [key for key, row in rows.items() if all(
-        o[:4] == row[:4] and all(i in items(o) for i in items(row)) for o in rows.values())]
-    if common: return rows[common[0]]
-    return rows[max(total, key=lambda k: (total[k], -first[k]))]
+    first = {}; last = {}; ignored = 0
+    for rp in gear_recipes:
+        for time, level, row in rp['recs'].get(b, ()):
+            first.setdefault(nums(row), time); last[nums(row)] = max(last.get(nums(row), ''), time)
+    changes = {}
+    for rp in gear_recipes:
+        seen = {}
+        for time, level, row in rp['recs'].get(b, ()):
+            seen.setdefault(nums(row), [time, time])[1] = time
+        for old in seen:
+            for new in seen:
+                if old != new and seen[old][1] < seen[new][0] and last[old] <= first[new]: changes[old] = new
+    def current(n):
+        for _ in range(len(changes) + 1):
+            if n not in changes: break
+            n = changes[n]
+        return n
+    evidence = collections.defaultdict(lambda: collections.defaultdict(set))
+    for rp in gear_recipes:
+        latest = collections.OrderedDict(); fresh = set()
+        for time, level, row in sorted(rp['recs'].get(b, ()), key=lambda r: (r[1], r[0])):
+            latest[level] = list(current(nums(row))) + [items(row)]
+            # extra items might be changed together with amounts, so only records after the change tell them
+            if nums(row) in changes: fresh.discard(level)
+            else: fresh.add(level)
+        if not latest: continue
+        count = collections.Counter(nums(row) for row in latest.values())
+        amounts = max(count, key=lambda n: (count[n], last.get(n, '')))
+        rows = [row for row in latest.values() if nums(row) == amounts]
+        base = [i for i in rows[0][4] if all(i in row[4] for row in rows)]
+        rp['bands'][b] = list(amounts) + [base or [[None, 0]]]
+        rp['overrides'][b] = collections.OrderedDict()
+        for level, row in latest.items():
+            if nums(row) == amounts and all(i in row[4] for i in base):
+                extra = len(row[4]) > len(base)
+                if extra: rp['overrides'][b][str(level)] = list(amounts) + [row[4]]
+                if level in fresh:
+                    evidence[json.dumps(rp['bands'][b])][level].add(json.dumps(rp['overrides'][b].get(str(level))))
+            else: ignored += 1
+        rp['fresh'] = rp.get('fresh') or {}; rp['fresh'][b] = fresh
+    # recipes of the same costs share extra items of levels, which they have no record after the change of
+    for rp in gear_recipes:
+        if b not in rp['bands']: continue
+        known = evidence[json.dumps(rp['bands'][b])]
+        for level, rows in known.items():
+            if level in rp['fresh'][b] or len(rows) != 1: continue
+            row = json.loads(next(iter(rows)))
+            if row: rp['overrides'][b][str(level)] = row
+            else: rp['overrides'][b].pop(str(level), None)
+        rp['overrides'][b] = collections.OrderedDict(sorted(rp['overrides'][b].items(), key=lambda kv: int(kv[0])))
+    return len(changes), ignored
 
 def load_existing(path):
     existing = {}
@@ -140,14 +187,8 @@ def load_akashi_list(start2, refresh):
     return {int(g): v for g, v in imp.items()}
 
 def own_levels(rp, b):
-    """Rows of levels in range `b` different from the row of the range, {"<level>": row}"""
-    levels = collections.OrderedDict()
-    band = rp['bands'][b]; first = rp['first'].get((b, json.dumps(band, sort_keys=True)), '')
-    for level in sorted(rp['levels'][b]):
-        row = json.loads(rp['levels'][b][level])
-        # a level not seen since costs of the range first seen = outdated record before a game update
-        if row != band and rp['last'][level] >= first: levels[str(level)] = row
-    return levels
+    """Rows of levels in range `b` consuming extra items besides those of the range, {"<level>": row}"""
+    return collections.OrderedDict(rp['overrides'].get(b) or {})
 
 def build(slotlists, details, results, fallbacks=()):
     """@param fallbacks - [(name, {gear: improvement})] to fill gaps of KCRDB, in order of priority"""
@@ -156,7 +197,7 @@ def build(slotlists, details, results, fallbacks=()):
     recipes = {}
     for rec in slotlists:
         for r in rec['data']:
-            rp = recipes.setdefault(r['api_id'], {'helpers': collections.defaultdict(set), 'days': set(), 'bands': {}, 'levels': collections.defaultdict(dict), 'first': {}, 'last': {}})
+            rp = recipes.setdefault(r['api_id'], {'helpers': collections.defaultdict(set), 'days': set(), 'bands': {}, 'levels': collections.defaultdict(dict), 'recs': collections.defaultdict(list), 'overrides': {}})
             rp['gear'] = r['api_slot_id']; rp['generic'] = r['api_sp_type'] == 0
             rp['res'] = [r['api_req_fuel'], r['api_req_bull'], r['api_req_steel'], r['api_req_bauxite']]
             rp['days'].add(rec['day'])
@@ -166,9 +207,8 @@ def build(slotlists, details, results, fallbacks=()):
         if not rp or rp['gear'] != rec['api_slot_id']: continue
         level = rec['api_slot_level']
         # records are sorted by time
-        row = json.dumps(cost_row(rec['data']), sort_keys=True)
-        rp['levels'][band_of(level)][level] = row
-        rp['first'].setdefault((band_of(level), row), rec['createdAt']); rp['last'][level] = rec['createdAt']
+        rp['levels'][band_of(level)][level] = True
+        rp['recs'][band_of(level)].append((rec['createdAt'], level, cost_row(rec['data'])))
         if level == 10: rp['change'] = rp.get('change') or bool(rec['data'].get('api_change_flag'))
     for rec in results:
         rp = recipes.get(rec['api_id']); d = rec['data']; after = d.get('api_after_slot') or {}
@@ -177,9 +217,13 @@ def build(slotlists, details, results, fallbacks=()):
     by_gear = collections.defaultdict(list)
     for rid in sorted(recipes):
         rp = recipes[rid]; rp['id'] = rid
-        for b, levels in rp['levels'].items(): rp['bands'][b] = band_row(levels)
+
         by_gear[rp['gear']].append(rp)
-    varied = sum(1 for rp in recipes.values() for levels in rp['levels'].values() if len(set(levels.values())) > 1)
+    cost_changes = 0; ignored_records = 0
+    for gear_recipes in by_gear.values():
+        for b in (0, 1, 2):
+            changed, ignored = normalize_costs(gear_recipes, b)
+            cost_changes += changed; ignored_records += ignored
     improvement = {}; days = {d: {} for d in DAYS}
     level_rows = 0; inferred = 0; unknown_rows = []; unknown_target = []; unknown_max = 0
     kept_rows = collections.Counter(); kept_target = collections.Counter(); kept_upgrade = collections.Counter()
@@ -221,15 +265,7 @@ def build(slotlists, details, results, fallbacks=()):
                 if 2 not in rp['bands']: unknown_max += 1
             levels = collections.OrderedDict()
             for b in (0, 1):
-                if rp['levels'].get(b):
-                    own = own_levels(rp, b)
-                    # levels never seen for this recipe are taken from other recipes of the same costs too
-                    siblings = {json.dumps(own_levels(o, b)) for o in by_gear[gear]
-                        if o is not rp and o['levels'].get(b) and o['bands'][b] == rp['bands'][b]}
-                    if len(siblings) == 1:
-                        for lv, row in json.loads(next(iter(siblings))).items():
-                            if int(lv) not in rp['levels'][b]: own[lv] = row
-                    levels.update(sorted(own.items(), key=lambda kv: int(kv[0])))
+                if rp['levels'].get(b): levels.update(own_levels(rp, b))
                 else:
                     # range never seen for this recipe, its costs were taken from other recipes of the same gear,
                     # so are the levels different in that range, if all those observed agree
@@ -262,7 +298,8 @@ def build(slotlists, details, results, fallbacks=()):
     report['recipes'] = len(recipes)
     report['gears'] = len(improvement)
     report['cost rows taken from other recipes of the same gear'] = inferred
-    report['cost rows varying by level in the same band'] = varied
+    report['cost changes by game updates recognized'] = cost_changes
+    report['levels with costs fitting neither their range nor extra items, ignored'] = ignored_records
     report['rows of single levels written to `levels`'] = level_rows
     report['cost rows filled from'] = dict(kept_rows)
     report['cost rows unknown, written as -1 (gear, recipe, band)'] = unknown_rows

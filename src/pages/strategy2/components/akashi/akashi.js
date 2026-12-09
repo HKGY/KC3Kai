@@ -361,6 +361,8 @@
           const hasUpgrade = imp.upgrade && imp.upgrade[0] > 0 && !!KC3Master.slotitem(imp.upgrade[0]);
           const lines = STAR_LINES
             .filter(([stars]) => stars !== "max" || hasUpgrade)
+            // Costs unknown at all means improvement of these levels not opened by game yet
+            .filter(([stars, label, index]) => stars !== "6_9" || !(resArr[index] && resArr[index][0] < 0 && resArr[index][2] < 0))
             .map(([stars, label, index]) => this.starLine(itemId, stars, label, resArr[index] || []));
           const rangeLineCount = lines.length;
           this.levelLines(itemId, imp, resArr).forEach((levelLine) => {

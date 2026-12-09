@@ -516,6 +516,10 @@
 							showDevScrew("6_9", resArr[2][0], resArr[2][1], resArr[2][2], resArr[2][3]);
 							checkDevScrew("6_9", itemId, resArr[2][1], resArr[2][2]);
 							showConsumedItemList("6_9", resArr[2][4], resArr[2][5]);
+							// Costs unknown at all means improvement of these levels not opened by game yet
+							if(resArr[2][0] < 0 && resArr[2][2] < 0){
+								$(".eq_res_line.plus6_9", ResBox).addClass("insufficient").hide();
+							}
 							// Costs of some levels are different from others in the same range,
 							// eg: extra items consumed since +7, show them in additional lines grouped by the same costs
 							const levelGroups = [];
