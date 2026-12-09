@@ -25,9 +25,26 @@ def consumed(td):
         key = int(m.group(2)) if m.group(2) else 'use:' + (m.group(3) or m.group(1)).strip('"')
         out.append([key, int(cnt.group(1)) if cnt else 1])
     return out
+def extra_materials(tr):
+    """Extra items consumed on some levels of +6 ~ +9 -> {level: [[key, count], ...]}"""
+    out = {}
+    parts = re.split(r'<span>\s*(?:★|&#9733;)\s*(\d+)\s*</span>', tr)
+    for level, seg in zip(parts[1::2], parts[2::2]):
+        items = []
+        for a in re.findall(r'<a\b[^>]*>.*?</a>', seg, flags=re.S):
+            wid = re.search(r'data-wid=w(\d+)', a)
+            title = re.search(r'title=("[^"]*"|[^\s>]+)', a)
+            cnt = re.search(r'×\s*(\d+)', txt(a))
+            if wid: key = int(wid.group(1))
+            elif title: key = 'use:' + html.unescape(title.group(1).strip('"'))
+            else: raise ValueError('extra material: ' + a[:200])
+            items.append([key, int(cnt.group(1)) if cnt else 1])
+        if not items: raise ValueError('no extra material of level ' + level)
+        out[level] = items
+    return out
 def parse_table(tb):
     rows = re.findall(r'<tr[^>]*>(.*?)</tr>', tb, flags=re.S)
-    common = {}; kinds = {}; cur = None; res = None; order = []
+    common = {}; kinds = {}; cur = None; res = None; order = []; last = None
     i = 0
     while i < len(rows):
         r = rows[i]; i += 1
@@ -37,6 +54,9 @@ def parse_table(tb):
         if 'class=resource ' in r or 'class=resource>' in r:
             res = [int(x) for x in re.findall(r'ri-(?:fuel|ammo|steel|bauxite)">(\d+)<', r)]
             continue
+        if 'add-material' in r:
+            if last is None: raise ValueError('extra materials without row')
+            last['extra'] = extra_materials(r); continue
         m = re.match(r'\s*<th class=border-right(?: rowspan=\d+)?>(.*?)</th>(.*)', r, flags=re.S)
         if not m: continue
         label = txt(m.group(1))
@@ -53,7 +73,7 @@ def parse_table(tb):
             # costs not known yet, shown as question marks by KC3
             row = {'dev': [-1, -1], 'screw': [-1, -1], 'items': []}
         assert row['dev'] and row['screw'], (label, txt(tds[0]), txt(tds[1]))
-        tgt[key] = row
+        tgt[key] = row; last = row
         if key == 'rmax':
             # next row is upgrade target
             up = rows[i] if i < len(rows) else ''

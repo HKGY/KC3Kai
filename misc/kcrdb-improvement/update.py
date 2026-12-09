@@ -136,6 +136,8 @@ def normalize_costs(gear_recipes, b):
                 if str(level) not in rp['overrides'][b] and level not in rp['fresh'][b] and level not in known:
                     rp['overrides'][b][str(level)] = None; unknown_extras.add((rp['gear'], level))
         rp['overrides'][b] = collections.OrderedDict(sorted(rp['overrides'][b].items(), key=lambda kv: int(kv[0])))
+        rp['known'] = rp.get('known') or {}
+        rp['known'][b] = rp['fresh'][b] | {level for level, rows in known.items() if len(rows) == 1}
     return len(changes), ignored
 
 def load_existing(path):
@@ -233,7 +235,7 @@ def build(slotlists, details, results, fallbacks=()):
             cost_changes += changed; ignored_records += ignored
     improvement = {}; days = {d: {} for d in DAYS}
     capped = set(); level_rows = 0; inferred = 0; unknown_rows = []; unknown_target = []; unknown_max = 0
-    kept_rows = collections.Counter(); kept_target = collections.Counter(); kept_upgrade = collections.Counter()
+    kept_levels = collections.Counter(); kept_rows = collections.Counter(); kept_target = collections.Counter(); kept_upgrade = collections.Counter()
     for gear in sorted(by_gear):
         entries = collections.OrderedDict()
         for rp in by_gear[gear]:
@@ -278,6 +280,18 @@ def build(slotlists, details, results, fallbacks=()):
                     # so are the levels different in that range, if all those observed agree
                     siblings = {json.dumps(own_levels(o, b)) for o in by_gear[gear] if o['levels'].get(b)}
                     if len(siblings) == 1 and rows[b] != UNKNOWN_ROW: levels.update(json.loads(next(iter(siblings)), object_pairs_hook=collections.OrderedDict))
+            # extra items of levels nobody has submitted (since the cost change) are filled from other sources
+            if rows[1] != UNKNOWN_ROW:
+                known = (rp.get('known') or {}).get(1) or set()
+                for name, e, res in olds:
+                    if not e.get('levels') or len(res) < 3: continue
+                    for level, row in e['levels'].items():
+                        extra = [i for i in (row or [0] * 4 + [[]])[4] if i not in res[2][4]]
+                        if int(level) in known or levels.get(level) or not extra: continue
+                        levels[level] = rows[1][:4] + [[i for i in rows[1][4] if i[0] is not None] + extra]
+                        kept_levels[name] += 1; unknown_extras.discard((gear, int(level)))
+                    break
+                levels = collections.OrderedDict(sorted(levels.items(), key=lambda kv: int(kv[0])))
             if levels: level_rows += len(levels)
             # Improvement of some gears is only opened for the first part by game: up to +4.
             # Known by no costs of +6~+9 from any source, and nobody has ever improved one of +4 or above.
@@ -314,6 +328,7 @@ def build(slotlists, details, results, fallbacks=()):
     report['cost changes by game updates recognized'] = cost_changes
     report['levels with costs fitting neither their range nor extra items, ignored'] = ignored_records
     report['rows of single levels written to `levels`'] = level_rows
+    report['levels with extra items filled from'] = dict(kept_levels)
     report['levels with extra items unknown, written as null (gear, level)'] = sorted(unknown_extras)
     report['gears only improvable up to +4, written as `maxLevel`'] = sorted(capped)
     report['cost rows filled from'] = dict(kept_rows)
