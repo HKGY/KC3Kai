@@ -591,9 +591,14 @@
 										$("<img/>").attr("src", isUseitem ? KC3Meta.useitemIcon(consumedItem[0])
 											: KC3Meta.itemIcon((consumedItem.api_type || [])[3]))
 											.attr("title", "[{0}] {1}".format(isUseitem ? consumedItem[0] : consumedItem.api_id, name))
+											.attr("alt", isUseitem ? "" : consumedItem.api_id)
+											.toggleClass("hover", !isUseitem)
 											.appendTo(extraBox);
 										$("<span/>").addClass("name").text(name)
 											.attr("title", "[{0}] {1}".format(isUseitem ? consumedItem[0] : consumedItem.api_id, name))
+											.attr("data-item_id", isUseitem ? "" : consumedItem.api_id)
+											.attr("data-item_type3", isUseitem ? "" : (consumedItem.api_type || [])[3])
+											.toggleClass("hover", !isUseitem)
 											.appendTo(extraBox);
 										$("<span/>").addClass("cnt").text("x{0}".format(toAmountStr(itemCount)))
 											.toggleClass("insufficient", isInsufficient)
@@ -672,12 +677,14 @@
 			$([
 				".eq_icon img",
 				".eq_next .eq_res_icon",
-				".eq_res_icon.consumed_icon.hover"
+				".eq_res_icon.consumed_icon.hover",
+				".level_extra img.hover"
 			].join(","), equipListElm).click(gearClickFunc);
 			$([
 				".eq_name",
 				".eq_next .eq_res_name .name_val",
-				".eq_res_value.consumed_name .val.hover"
+				".eq_res_value.consumed_name .val.hover",
+				".level_extra .name.hover"
 			].join(","), equipListElm).click(gearNameClickFunc);
 			//console.timeEnd(dowKey);
 			

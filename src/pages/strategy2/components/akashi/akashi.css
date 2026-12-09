@@ -341,6 +341,13 @@
 .tab_akashi .eq_res .eq_res_line.level_extras > .eq_res_label {
 	display:none;
 }
+.tab_akashi .eq_res .level_extra img.hover,
+.tab_akashi .eq_res .level_extra .name.hover {
+	cursor:pointer;
+}
+.tab_akashi .eq_res .level_extra .name.hover:hover {
+	text-decoration:underline;
+}
 .tab_akashi .eq_res .level_extra .name {
 	display:inline-block;
 	max-width:150px;
