@@ -26,6 +26,7 @@ Retrieves when needed to apply on components
 				hqExpDetail          : 1,
 				rankPtsMode          : 1,
 				timerDisplayType     : 1,
+				dockingOverSparkle   : false,
 				datetime_format      : "default",
 				checkLiveQuests      : true,
 				devOnlyPages         : false,
@@ -110,6 +111,8 @@ Retrieves when needed to apply on components
 				alert_sparkle        : 3,
 				alert_type_sparkle   : 1,
 				alert_custom_sparkle : "",
+				info_akashi_counter  : true,
+				info_nosaki_counter  : true,
 				alert_type_exped     : 1,
 				alert_custom_exped   : "",
 				alert_type_repair    : 1,
@@ -583,6 +586,13 @@ Retrieves when needed to apply on components
 		scrollRankPtsMode :function(){
 			this.loadIfNecessary();
 			this.rankPtsMode = (this.rankPtsMode % 2) + 1;
+			this.save();
+		},
+
+		// Toggle docking timer or homeport supply timer to be shown, if they share the same slot
+		toggleDockingOverSparkle :function(){
+			this.loadIfNecessary();
+			this.dockingOverSparkle = !this.dockingOverSparkle;
 			this.save();
 		},
 
