@@ -535,7 +535,8 @@
 							const levelGroups = [];
 							Object.keys(imp.levels || {}).map(Number).sort((a, b) => a - b).forEach(level => {
 								const row = imp.levels[level], last = levelGroups[levelGroups.length - 1];
-								if(!Array.isArray(row) || level < 0 || level > 9) return;
+								// null means extra items consumed but unknown yet
+								if(!(Array.isArray(row) || row === null) || level < 0 || level > 9) return;
 								if(last && last.to === level - 1 && (level < 6) === (last.from < 6)
 									&& JSON.stringify(last.row) === JSON.stringify(row)){
 									last.to = level;
@@ -554,6 +555,8 @@
 								}
 								// Only show what are different from the line of range, mostly extra consumed items
 								const rangeRow = resArr[group.from < 6 ? 1 : 2] || [];
+								const isUnknown = group.row === null;
+								if(isUnknown) group.row = rangeRow;
 								const toItems = (row) => (Array.isArray(row[4]) ? row[4] : [[row[4], row[5]]])
 									.filter(res => destructConsumeResource(res[0], res[1])[0] !== null);
 								const rangeItems = toItems(rangeRow).map(res => JSON.stringify(res));
@@ -575,6 +578,7 @@
 										.attr("title", owned).html("&#x2605;+{0}".format(
 											group.from === group.to ? group.from : "{0}~{1}".format(group.from, group.to)
 										)).appendTo(extraBox);
+									if(isUnknown) $("<span/>").addClass("name").text("?").appendTo(extraBox);
 									extraItems.forEach(res => {
 										const [itemName, itemCount] = destructConsumeResource(res[0], res[1]);
 										const consumedItem = toSlotOrUseItem(itemName);

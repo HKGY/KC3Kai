@@ -298,7 +298,8 @@
           const groups = [];
           Object.keys(imp.levels || {}).map(Number).sort((a, b) => a - b).forEach((level) => {
             const row = imp.levels[level], last = groups[groups.length - 1];
-            if (!Array.isArray(row) || level < 0 || level > 9) return;
+            // null means extra items consumed but unknown yet
+            if (!(Array.isArray(row) || row === null) || level < 0 || level > 9) return;
             if (last && last.to === level - 1 && (level < 6) === (last.from < 6)
               && JSON.stringify(last.row) === JSON.stringify(row)) {
               last.to = level;
@@ -317,10 +318,13 @@
               }
             }
             const label = "\u2605+" + (single ? group.from : "{0}~+{1}".format(group.from, group.to));
+            const rangeRow = resArr[group.from < 6 ? 1 : 2] || [];
+            const isUnknown = group.row === null;
+            if (isUnknown) group.row = rangeRow;
             const line = this.starLine(itemId, stars, label, group.row);
             line.range = group.from < 6 ? "0_5" : "6_9";
+            line.unknown = isUnknown;
             // Only show what are different from the line of range, mostly extra consumed items
-            const rangeRow = resArr[group.from < 6 ? 1 : 2] || [];
             const toItems = (row) => (Array.isArray(row[4]) ? row[4] : [[row[4], row[5]]])
               .filter((res) => destructConsumeResource(res[0], res[1])[0] !== null);
             const rangeItems = toItems(rangeRow).map((res) => JSON.stringify(res));

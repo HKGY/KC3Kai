@@ -65,6 +65,7 @@ def cost_row(d):
             items.append([fmt % d[id_key] if fmt else d[id_key], d[num_key]])
     return [d['api_req_buildkit'], d['api_certain_buildkit'], d['api_req_remodelkit'], d['api_certain_remodelkit'], items or [[None, 0]]]
 
+unknown_extras = set()
 def normalize_costs(gear_recipes, b):
     """
     Decides costs of range `b` (0: +0~+5, 1: +6~+9, 2: max) for all recipes of a gear:
@@ -74,7 +75,7 @@ def normalize_costs(gear_recipes, b):
         follow it, even those without recent records.
       - Some levels (+7 ~ +9 in fact) consume extra items besides those of the range.
     Sets `bands[b]` to the row of the range: the most seen amounts with items shared by all its levels,
-    and `overrides[b]` to {"<level>": row} of levels consuming extra items.
+    and `overrides[b]` to {"<level>": row} of levels consuming extra items, row is null if items unknown.
     Records fitting neither are ignored and counted.
     """
     nums = lambda row: tuple(row[:4])
@@ -128,6 +129,12 @@ def normalize_costs(gear_recipes, b):
             row = json.loads(next(iter(rows)))
             if row: rp['overrides'][b][str(level)] = row
             else: rp['overrides'][b].pop(str(level), None)
+        # Higher levels consume extra items too once a level does, they are just not submitted by anyone yet
+        # (since the cost change). Marked by null to be shown as unknown, instead of nothing extra.
+        if b == 1 and rp['overrides'][b]:
+            for level in range(min(map(int, rp['overrides'][b])) + 1, 10):
+                if str(level) not in rp['overrides'][b] and level not in rp['fresh'][b] and level not in known:
+                    rp['overrides'][b][str(level)] = None; unknown_extras.add((rp['gear'], level))
         rp['overrides'][b] = collections.OrderedDict(sorted(rp['overrides'][b].items(), key=lambda kv: int(kv[0])))
     return len(changes), ignored
 
@@ -307,6 +314,7 @@ def build(slotlists, details, results, fallbacks=()):
     report['cost changes by game updates recognized'] = cost_changes
     report['levels with costs fitting neither their range nor extra items, ignored'] = ignored_records
     report['rows of single levels written to `levels`'] = level_rows
+    report['levels with extra items unknown, written as null (gear, level)'] = sorted(unknown_extras)
     report['gears only improvable up to +4, written as `maxLevel`'] = sorted(capped)
     report['cost rows filled from'] = dict(kept_rows)
     report['cost rows unknown, written as -1 (gear, recipe, band)'] = unknown_rows
