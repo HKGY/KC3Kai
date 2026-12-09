@@ -66,8 +66,10 @@
                   <span class="level_label" :class="{ insufficient: extra.labelInsufficient }" :title="extra.labelTitle">{{ extra.label }}</span>
                   <span v-if="extra.unknown" class="name">?</span>
                   <template v-for="(consumed, index) in extra.consumed" :key="index">
-                    <img :src="consumed.icon" :title="consumed.title">
-                    <span class="name" :title="consumed.title">{{ consumed.name }}</span>
+                    <img :src="consumed.icon" :title="consumed.title" :class="{ hover: !consumed.useitem }"
+                      @click="!consumed.useitem && openGear(consumed.id, $event)">
+                    <span class="name" :class="{ hover: !consumed.useitem }" :title="consumed.title"
+                      @click="!consumed.useitem && openGearList(consumed.type3, consumed.id)">{{ consumed.name }}</span>
                     <span class="cnt" :class="consumed.cntClass" :title="consumed.name">{{ consumed.cnt }}</span>
                   </template>
                 </div>
