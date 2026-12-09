@@ -199,18 +199,61 @@ def own_levels(rp, b):
     """Rows of levels in range `b` consuming extra items besides those of the range, {"<level>": row}"""
     return collections.OrderedDict(rp['overrides'].get(b) or {})
 
-def build(slotlists, details, results, fallbacks=()):
+def load_ship_series(start2=None):
+    """ship id -> key of its series (all remodel forms), from the ship db of KC3,
+    and from remodel chains of master data if given, for new ships not in the db yet"""
+    series = {}
+    with open(os.path.join(ROOT, 'src/data/WhoCallsTheFleet_ships.nedb'), encoding='utf8') as f:
+        for line in f:
+            if line.strip():
+                ship = json.loads(line)
+                if ship.get('series'): series[ship['id']] = ship['series']
+    if start2:
+        m = json.load(open(start2, encoding='utf8')); m = m.get('api_data', m)
+        ships = {s['api_id']: s for s in m['api_mst_ship'] if s['api_id'] < 1500}
+        for sid in sorted(ships):
+            chain = []; cur = sid
+            while cur in ships and cur not in chain:
+                chain.append(cur); cur = int(ships[cur].get('api_aftershipid') or 0)
+            known = [series[c] for c in chain if c in series]
+            for c in chain: series.setdefault(c, known[0] if known else 'master%d' % sid)
+    return series
+def find_misattributed(slotlists, series):
+    """A list is sometimes submitted with a stale helper ship, probably right after the 2nd ship swapped:
+    the whole list equals the one of another ship on that day. Such record is found by:
+      * the same list on the same day is submitted much more with helpers of another series,
+      * and its recipes of specific helpers are never seen in any other list of its own series.
+    -> {id of record: [id of real helper ships]}"""
+    menu = lambda rec: tuple(sorted((r['api_id'], r['api_sp_type']) for r in rec['data']))
+    by_menu = collections.defaultdict(collections.Counter); support = collections.Counter()
+    for rec in slotlists:
+        by_menu[(rec['day'], menu(rec))][rec['helper_ship_id']] += rec['hit']
+        for r in rec['data']:
+            if r['api_sp_type']: support[(series.get(rec['helper_ship_id']), r['api_id'])] += rec['hit']
+    found = {}
+    for rec in slotlists:
+        own = series.get(rec['helper_ship_id'])
+        special = [r['api_id'] for r in rec['data'] if r['api_sp_type']]
+        if own is None or not special: continue
+        peers = by_menu[(rec['day'], menu(rec))]
+        mine = sum(n for h, n in peers.items() if series.get(h) == own)
+        others = {h: n for h, n in peers.items() if series.get(h) != own}
+        if mine <= 2 and sum(others.values()) >= 3 * mine + 2 and all(support[(own, rid)] == mine for rid in special):
+            found[rec['id']] = sorted(others)
+    return found
+def build(slotlists, details, results, fallbacks=(), start2=None):
     """@param fallbacks - [(name, {gear: improvement})] to fill gaps of KCRDB, in order of priority"""
     report = collections.OrderedDict()
     # recipe id -> gear, base resources (the latest wins), helper -> days. sp_type 0 = no specific helper needed
     recipes = {}
+    misattributed = find_misattributed(slotlists, load_ship_series(start2))
     for rec in slotlists:
         for r in rec['data']:
             rp = recipes.setdefault(r['api_id'], {'helpers': collections.defaultdict(set), 'days': set(), 'bands': {}, 'levels': collections.defaultdict(dict), 'recs': collections.defaultdict(list), 'overrides': {}})
             rp['gear'] = r['api_slot_id']; rp['generic'] = r['api_sp_type'] == 0
             rp['res'] = [r['api_req_fuel'], r['api_req_bull'], r['api_req_steel'], r['api_req_bauxite']]
             rp['days'].add(rec['day'])
-            if not rp['generic']: rp['helpers'][rec['helper_ship_id']].add(rec['day'])
+            if not rp['generic'] and rec['id'] not in misattributed: rp['helpers'][rec['helper_ship_id']].add(rec['day'])
     for rec in details:
         rp = recipes.get(rec['api_id'])
         if not rp or rp['gear'] != rec['api_slot_id']: continue
@@ -322,6 +365,8 @@ def build(slotlists, details, results, fallbacks=()):
         improvement[str(gear)] = sorted(result, key=lambda e: bool(e['upgrade']))
     report['records (list / detail / result)'] = '%d / %d / %d' % (len(slotlists), len(details), len(results))
     report['helper ships seen'] = len({r['helper_ship_id'] for r in slotlists})
+    report['lists submitted with wrong helper ship, helper ignored (helper, day, real helpers)'] = sorted(
+        (rec['helper_ship_id'], DAYS[rec['day']], misattributed[rec['id']]) for rec in slotlists if rec['id'] in misattributed)
     report['recipes'] = len(recipes)
     report['gears'] = len(improvement)
     report['cost rows taken from other recipes of the same gear'] = inferred
@@ -374,9 +419,9 @@ def main():
     data = [fetch(n, refresh) for n in ('remodel_slotlist', 'remodel_slotlist_detail', 'remodel_slot')]
     nedb = os.path.join(ROOT, 'src/data/WhoCallsTheFleet_items.nedb')
     fallbacks = [('existing data', load_existing(nedb))]
-    if '--akashi-list' in sys.argv:
-        fallbacks.insert(0, ('akashi-list', load_akashi_list(sys.argv[sys.argv.index('--akashi-list') + 1], refresh)))
-    improvement, days, report = build(*data, fallbacks)
+    start2 = sys.argv[sys.argv.index('--akashi-list') + 1] if '--akashi-list' in sys.argv else None
+    if start2: fallbacks.insert(0, ('akashi-list', load_akashi_list(start2, refresh)))
+    improvement, days, report = build(*data, fallbacks, start2)
     for k, v in report.items(): print('%s: %s' % (k, v))
     json.dump({'improvement': improvement, 'days': days}, open(os.path.join(CACHE, 'built.json'), 'w', encoding='utf8'))
     if dry: return
