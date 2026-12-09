@@ -326,9 +326,12 @@
             const rangeItems = toItems(rangeRow).map((res) => JSON.stringify(res));
             const levelItems = toItems(group.row);
             const isExtra = levelItems.map((res) => !rangeItems.includes(JSON.stringify(res)));
-            if (isExtra.filter((v) => v).length === levelItems.length - rangeItems.length) {
+            // those consuming extra items only will share one compact line
+            line.extraOnly = isExtra.filter((v) => v).length === levelItems.length - rangeItems.length
+              && [0, 1, 2, 3].every((index) => group.row[index] === rangeRow[index]);
+            if (line.extraOnly) {
               line.consumed = line.consumed.filter((_, index) => isExtra[index]);
-              line.sameCosts = [0, 1, 2, 3].every((index) => group.row[index] === rangeRow[index]);
+              line.label = "\u2605+" + (single ? group.from : "{0}~{1}".format(group.from, group.to));
             }
             return line;
           });
@@ -364,8 +367,19 @@
             // after the line of its range and lines of lower levels in the same range
             let index = lines.findIndex((line) => line.stars === levelLine.range);
             while (index + 1 < lines.length && lines[index + 1].range === levelLine.range) index++;
-            lines.splice(index + 1, 0, levelLine);
+            if (!levelLine.extraOnly) {
+              lines.splice(index + 1, 0, levelLine);
+            } else if (lines[index].extras) {
+              lines[index].extras.push(levelLine);
+            } else {
+              lines.splice(index + 1, 0, {
+                stars: "extras" + levelLine.range, range: levelLine.range, extras: [levelLine],
+                insufficient: false, locked: false,
+              });
+            }
           });
+          // compact lines of extra items never count
+          const fullLineCount = lines.filter((line) => !line.extras).length;
           let next = null;
           if (hasUpgrade) {
             const upgradedItem = KC3Master.slotitem(imp.upgrade[0]);
@@ -386,7 +400,7 @@
             material,
             lines,
             next,
-            insufficient: material.insufficient || insufficientLines >= STAR_LINES.length + lines.length - rangeLineCount,
+            insufficient: material.insufficient || insufficientLines >= STAR_LINES.length + fullLineCount - rangeLineCount,
           };
         },
         buildItem(itemId) {
