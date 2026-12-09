@@ -82,6 +82,9 @@
 				self.instances[ThisGear.masterId].star0_5 += (!ThisGear.stars || ThisGear.stars < 6) & 1;
 				self.instances[ThisGear.masterId].star6_9 += (ThisGear.stars >= 6 && ThisGear.stars < 10) & 1;
 				self.instances[ThisGear.masterId].starmax += (ThisGear.stars == 10) & 1;
+				// amount of every single level, for costs different from others in the same range
+				const byLevel = self.instances[ThisGear.masterId].byLevel = self.instances[ThisGear.masterId].byLevel || {};
+				byLevel[ThisGear.stars || 0] = (byLevel[ThisGear.stars || 0] || 0) + 1;
 				self.instances[ThisGear.masterId].unequipped += 1 & (self.heldGearRosterIds.indexOf(ThisGear.itemId) === -1);
 				self.instances[ThisGear.masterId].free += 1 & (!ThisGear.lock &&
 					self.heldGearRosterIds.indexOf(ThisGear.itemId) === -1);
@@ -513,6 +516,47 @@
 							showDevScrew("6_9", resArr[2][0], resArr[2][1], resArr[2][2], resArr[2][3]);
 							checkDevScrew("6_9", itemId, resArr[2][1], resArr[2][2]);
 							showConsumedItemList("6_9", resArr[2][4], resArr[2][5]);
+							// Costs of some levels are different from others in the same range,
+							// eg: extra items consumed since +7, show them in additional lines grouped by the same costs
+							const levelGroups = [];
+							Object.keys(imp.levels || {}).map(Number).sort((a, b) => a - b).forEach(level => {
+								const row = imp.levels[level], last = levelGroups[levelGroups.length - 1];
+								if(!Array.isArray(row) || level < 0 || level > 9) return;
+								if(last && last.to === level - 1 && (level < 6) === (last.from < 6)
+									&& JSON.stringify(last.row) === JSON.stringify(row)){
+									last.to = level;
+								} else {
+									levelGroups.push({ from: level, to: level, row: row });
+								}
+							});
+							levelGroups.forEach(group => {
+								const range = group.from < 6 ? "0_5" : "6_9";
+								const stars = group.from === group.to ? String(group.from) : "{0}_{1}".format(group.from, group.to);
+								// a fresh line from template, since the one in ResBox already filled
+								const levelLine = $(".eq_res_line.plus{0}".format(range), resBoxTemplate).clone();
+								levelLine.find("*").addBack().each(function(){
+									if($(this).hasClass("plus" + range)){
+										$(this).removeClass("plus" + range).addClass("plus" + stars);
+									}
+								});
+								levelLine.addClass("plus_level");
+								$(".eq_res_label", levelLine).html("&#x2605;+{0}".format(
+									group.from === group.to ? group.from : "{0}~+{1}".format(group.from, group.to)
+								));
+								// lines of 0~5 go before line of 6~9, lines of 6~9 go before line of max
+								levelLine.insertBefore($(".eq_res_line.plus{0}".format(group.from < 6 ? "6_9" : "max"), ResBox));
+								$("<div/>").addClass("clear").insertAfter(levelLine);
+								if(self.instances[itemId]){
+									let owned = 0;
+									for(let level = group.from; level <= group.to; level++){
+										owned += (self.instances[itemId].byLevel || {})[level] || 0;
+									}
+									self.instances[itemId]["star" + stars] = owned;
+								}
+								showDevScrew(stars, group.row[0], group.row[1], group.row[2], group.row[3]);
+								checkDevScrew(stars, itemId, group.row[1], group.row[2]);
+								showConsumedItemList(stars, group.row[4], group.row[5]);
+							});
 							if(imp.upgrade && imp.upgrade[0] > 0){
 								showDevScrew("max", resArr[3][0], resArr[3][1], resArr[3][2], resArr[3][3]);
 								checkDevScrew("max", itemId, resArr[3][1], resArr[3][2]);
