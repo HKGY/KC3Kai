@@ -65,12 +65,16 @@ def cost_row(d):
             items.append([fmt % d[id_key] if fmt else d[id_key], d[num_key]])
     return [d['api_req_buildkit'], d['api_certain_buildkit'], d['api_req_remodelkit'], d['api_certain_remodelkit'], items or [[None, 0]]]
 
-def most_common(counter_by_level):
-    """Costs may differ by level in a band, WCTF format keeps one per band: the most observed, the lower level on ties"""
+def band_row(latest_by_level):
+    """
+    Costs of a level may be changed by game updates, so the latest record of each level wins.
+    Some recipes consume extra items on higher levels of a band (eg: ★7~9), but WCTF format keeps one row
+    per band only: the one most levels share, the lower level on ties.
+    """
     total = collections.Counter(); first = {}
-    for level in sorted(counter_by_level):
-        for key, n in counter_by_level[level].items():
-            total[key] += n; first.setdefault(key, level)
+    for level in sorted(latest_by_level):
+        key = latest_by_level[level]
+        total[key] += 1; first.setdefault(key, level)
     return json.loads(max(total, key=lambda k: (total[k], -first[k])))
 
 def load_existing(path):
@@ -135,7 +139,7 @@ def build(slotlists, details, results, fallbacks=()):
     recipes = {}
     for rec in slotlists:
         for r in rec['data']:
-            rp = recipes.setdefault(r['api_id'], {'helpers': collections.defaultdict(set), 'days': set(), 'bands': {}, 'levels': collections.defaultdict(lambda: collections.defaultdict(collections.Counter))})
+            rp = recipes.setdefault(r['api_id'], {'helpers': collections.defaultdict(set), 'days': set(), 'bands': {}, 'levels': collections.defaultdict(dict)})
             rp['gear'] = r['api_slot_id']; rp['generic'] = r['api_sp_type'] == 0
             rp['res'] = [r['api_req_fuel'], r['api_req_bull'], r['api_req_steel'], r['api_req_bauxite']]
             rp['days'].add(rec['day'])
@@ -144,7 +148,8 @@ def build(slotlists, details, results, fallbacks=()):
         rp = recipes.get(rec['api_id'])
         if not rp or rp['gear'] != rec['api_slot_id']: continue
         level = rec['api_slot_level']
-        rp['levels'][band_of(level)][level][json.dumps(cost_row(rec['data']), sort_keys=True)] += 1
+        # records are sorted by time
+        rp['levels'][band_of(level)][level] = json.dumps(cost_row(rec['data']), sort_keys=True)
         if level == 10: rp['change'] = rp.get('change') or bool(rec['data'].get('api_change_flag'))
     for rec in results:
         rp = recipes.get(rec['api_id']); d = rec['data']; after = d.get('api_after_slot') or {}
@@ -153,9 +158,9 @@ def build(slotlists, details, results, fallbacks=()):
     by_gear = collections.defaultdict(list)
     for rid in sorted(recipes):
         rp = recipes[rid]; rp['id'] = rid
-        for b, levels in rp['levels'].items(): rp['bands'][b] = most_common(levels)
+        for b, levels in rp['levels'].items(): rp['bands'][b] = band_row(levels)
         by_gear[rp['gear']].append(rp)
-    varied = sum(1 for rp in recipes.values() for levels in rp['levels'].values() if len({k for c in levels.values() for k in c}) > 1)
+    varied = sum(1 for rp in recipes.values() for levels in rp['levels'].values() if len(set(levels.values())) > 1)
     improvement = {}; days = {d: {} for d in DAYS}
     inferred = 0; unknown_rows = []; unknown_target = []; unknown_max = 0
     kept_rows = collections.Counter(); kept_target = collections.Counter(); kept_upgrade = collections.Counter()
