@@ -364,7 +364,14 @@
             // Costs unknown at all means improvement of these levels not opened by game yet
             .filter(([stars, label, index]) => stars !== "6_9" || !(resArr[index] && resArr[index][0] < 0 && resArr[index][2] < 0))
             .map(([stars, label, index]) => this.starLine(itemId, stars, label, resArr[index] || []));
-          const rangeLineCount = lines.length;
+          // Only the first part of improvement opened by game, eg: up to +4
+          if (imp.maxLevel > 0 && imp.maxLevel < 6 && lines[0]) {
+            lines[0].label = "\u2605+0~+" + (imp.maxLevel - 1);
+            lines.splice(1, 0, {
+              stars: "maxlevel", extras: [], note: "max \u2605+" + imp.maxLevel, insufficient: false, locked: false,
+            });
+          }
+          const rangeLineCount = lines.filter((line) => !line.extras).length;
           this.levelLines(itemId, imp, resArr).forEach((levelLine) => {
             // after the line of its range and lines of lower levels in the same range
             let index = lines.findIndex((line) => line.stars === levelLine.range);

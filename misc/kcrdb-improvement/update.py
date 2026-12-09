@@ -225,7 +225,7 @@ def build(slotlists, details, results, fallbacks=()):
             changed, ignored = normalize_costs(gear_recipes, b)
             cost_changes += changed; ignored_records += ignored
     improvement = {}; days = {d: {} for d in DAYS}
-    level_rows = 0; inferred = 0; unknown_rows = []; unknown_target = []; unknown_max = 0
+    capped = set(); level_rows = 0; inferred = 0; unknown_rows = []; unknown_target = []; unknown_max = 0
     kept_rows = collections.Counter(); kept_target = collections.Counter(); kept_upgrade = collections.Counter()
     for gear in sorted(by_gear):
         entries = collections.OrderedDict()
@@ -272,8 +272,13 @@ def build(slotlists, details, results, fallbacks=()):
                     siblings = {json.dumps(own_levels(o, b)) for o in by_gear[gear] if o['levels'].get(b)}
                     if len(siblings) == 1 and rows[b] != UNKNOWN_ROW: levels.update(json.loads(next(iter(siblings)), object_pairs_hook=collections.OrderedDict))
             if levels: level_rows += len(levels)
+            # Improvement of some gears is only opened for the first part by game: up to +4.
+            # Known by no costs of +6~+9 from any source, and nobody has ever improved one of +4 or above.
+            max_level = 0
+            if rows[1] == UNKNOWN_ROW and max((lv for o in by_gear[gear] for b in o['levels'] for lv in o['levels'][b]), default=9) < 4:
+                max_level = 4; capped.add(gear)
             key = json.dumps([upgrade, rp['res'], rows, levels])
-            e = entries.setdefault(key, {'upgrade': upgrade, 'resource': [rp['res']] + rows, 'levels': levels, 'helpers': collections.defaultdict(set), 'generic': set()})
+            e = entries.setdefault(key, {'upgrade': upgrade, 'resource': [rp['res']] + rows, 'levels': levels, 'maxLevel': max_level, 'helpers': collections.defaultdict(set), 'generic': set()})
             for h, ds in rp['helpers'].items(): e['helpers'][h] |= ds
             if rp['generic']: e['generic'] |= rp['days']
         result = []
@@ -285,6 +290,7 @@ def build(slotlists, details, results, fallbacks=()):
             for ds, ships in patterns.items(): req.append([[d in ds for d in range(7)], ships])
             imp = {'upgrade': e['upgrade'], 'req': req, 'resource': e['resource']}
             if e['levels']: imp['levels'] = e['levels']
+            if e['maxLevel']: imp['maxLevel'] = e['maxLevel']
             result.append(imp)
             for di, d in enumerate(DAYS):
                 ships = (NO_HELPER if di in e['generic'] else []) + [h for h in sorted(e['helpers']) if di in e['helpers'][h]]
@@ -301,6 +307,7 @@ def build(slotlists, details, results, fallbacks=()):
     report['cost changes by game updates recognized'] = cost_changes
     report['levels with costs fitting neither their range nor extra items, ignored'] = ignored_records
     report['rows of single levels written to `levels`'] = level_rows
+    report['gears only improvable up to +4, written as `maxLevel`'] = sorted(capped)
     report['cost rows filled from'] = dict(kept_rows)
     report['cost rows unknown, written as -1 (gear, recipe, band)'] = unknown_rows
     report['upgrade targets (result never submitted) filled from'] = dict(kept_target)
