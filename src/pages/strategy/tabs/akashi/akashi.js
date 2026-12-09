@@ -520,6 +520,16 @@
 							if(resArr[2][0] < 0 && resArr[2][2] < 0){
 								$(".eq_res_line.plus6_9", ResBox).addClass("insufficient").hide();
 							}
+							// Only the first part of improvement opened by game, eg: up to +4
+							if(imp.maxLevel > 0 && imp.maxLevel < 6){
+								$(".eq_res_label.plus0_5", ResBox).html("&#x2605;+0~+{0}".format(imp.maxLevel - 1));
+								$("<div/>").addClass("eq_res_line plus_level level_extras")
+									.append($("<div/>").addClass("eq_res_label").html("&nbsp;"))
+									.append($("<div/>").addClass("level_extra").append(
+										$("<span/>").addClass("level_label").html("max &#x2605;+{0}".format(imp.maxLevel))
+									)).insertBefore($(".eq_res_line.plus6_9", ResBox))
+									.after($("<div/>").addClass("clear"));
+							}
 							// Costs of some levels are different from others in the same range,
 							// eg: extra items consumed since +7, show them in additional lines grouped by the same costs
 							const levelGroups = [];

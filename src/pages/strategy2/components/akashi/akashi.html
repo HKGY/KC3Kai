@@ -61,6 +61,7 @@
             <div v-for="line in box.lines" :key="line.stars" class="eq_res_line" :class="['plus' + line.stars, { level_extras: !!line.extras, insufficient: line.insufficient, locked: line.locked && !line.insufficient }]">
               <template v-if="line.extras">
                 <div class="eq_res_label">&nbsp;</div>
+                <div v-if="line.note" class="level_extra"><span class="level_label">{{ line.note }}</span></div>
                 <div v-for="extra in line.extras" :key="extra.stars" class="level_extra">
                   <span class="level_label" :class="{ insufficient: extra.labelInsufficient }" :title="extra.labelTitle">{{ extra.label }}</span>
                   <template v-for="(consumed, index) in extra.consumed" :key="index">
