@@ -69,7 +69,8 @@ def band_row(latest_by_level):
     """
     Costs of a level may be changed by game updates, so the latest record of each level wins.
     Some recipes consume extra items on higher levels of a band (eg: ★7~9), but WCTF format keeps one row
-    per band only: the one most levels share, the lower level on ties.
+    per band only: the one most levels share, the lower level on ties. Rows of levels different from that
+    are put into an additional property `levels` of the improvement: {"<level>": row}
     """
     total = collections.Counter(); first = {}
     for level in sorted(latest_by_level):
@@ -139,7 +140,7 @@ def build(slotlists, details, results, fallbacks=()):
     recipes = {}
     for rec in slotlists:
         for r in rec['data']:
-            rp = recipes.setdefault(r['api_id'], {'helpers': collections.defaultdict(set), 'days': set(), 'bands': {}, 'levels': collections.defaultdict(dict)})
+            rp = recipes.setdefault(r['api_id'], {'helpers': collections.defaultdict(set), 'days': set(), 'bands': {}, 'levels': collections.defaultdict(dict), 'first': {}, 'last': {}})
             rp['gear'] = r['api_slot_id']; rp['generic'] = r['api_sp_type'] == 0
             rp['res'] = [r['api_req_fuel'], r['api_req_bull'], r['api_req_steel'], r['api_req_bauxite']]
             rp['days'].add(rec['day'])
@@ -149,7 +150,9 @@ def build(slotlists, details, results, fallbacks=()):
         if not rp or rp['gear'] != rec['api_slot_id']: continue
         level = rec['api_slot_level']
         # records are sorted by time
-        rp['levels'][band_of(level)][level] = json.dumps(cost_row(rec['data']), sort_keys=True)
+        row = json.dumps(cost_row(rec['data']), sort_keys=True)
+        rp['levels'][band_of(level)][level] = row
+        rp['first'].setdefault((band_of(level), row), rec['createdAt']); rp['last'][level] = rec['createdAt']
         if level == 10: rp['change'] = rp.get('change') or bool(rec['data'].get('api_change_flag'))
     for rec in results:
         rp = recipes.get(rec['api_id']); d = rec['data']; after = d.get('api_after_slot') or {}
@@ -162,7 +165,7 @@ def build(slotlists, details, results, fallbacks=()):
         by_gear[rp['gear']].append(rp)
     varied = sum(1 for rp in recipes.values() for levels in rp['levels'].values() if len(set(levels.values())) > 1)
     improvement = {}; days = {d: {} for d in DAYS}
-    inferred = 0; unknown_rows = []; unknown_target = []; unknown_max = 0
+    level_rows = 0; inferred = 0; unknown_rows = []; unknown_target = []; unknown_max = 0
     kept_rows = collections.Counter(); kept_target = collections.Counter(); kept_upgrade = collections.Counter()
     for gear in sorted(by_gear):
         entries = collections.OrderedDict()
@@ -200,8 +203,16 @@ def build(slotlists, details, results, fallbacks=()):
             else:
                 rows.append(NO_UPGRADE_ROW)
                 if 2 not in rp['bands']: unknown_max += 1
-            key = json.dumps([upgrade, rp['res'], rows])
-            e = entries.setdefault(key, {'upgrade': upgrade, 'resource': [rp['res']] + rows, 'helpers': collections.defaultdict(set), 'generic': set()})
+            levels = collections.OrderedDict()
+            for b in (0, 1):
+                for level in sorted(rp['levels'].get(b) or {}):
+                    row = json.loads(rp['levels'][b][level])
+                    # a level not seen since costs of the range first seen = outdated record before a game update
+                    outdated = rp['last'][level] < rp['first'].get((b, json.dumps(rows[b], sort_keys=True)), '')
+                    if row != rows[b] and not outdated: levels[str(level)] = row
+            if levels: level_rows += len(levels)
+            key = json.dumps([upgrade, rp['res'], rows, levels])
+            e = entries.setdefault(key, {'upgrade': upgrade, 'resource': [rp['res']] + rows, 'levels': levels, 'helpers': collections.defaultdict(set), 'generic': set()})
             for h, ds in rp['helpers'].items(): e['helpers'][h] |= ds
             if rp['generic']: e['generic'] |= rp['days']
         result = []
@@ -211,7 +222,9 @@ def build(slotlists, details, results, fallbacks=()):
             patterns = collections.OrderedDict()
             for h in sorted(e['helpers']): patterns.setdefault(tuple(sorted(e['helpers'][h])), []).append(h)
             for ds, ships in patterns.items(): req.append([[d in ds for d in range(7)], ships])
-            result.append({'upgrade': e['upgrade'], 'req': req, 'resource': e['resource']})
+            imp = {'upgrade': e['upgrade'], 'req': req, 'resource': e['resource']}
+            if e['levels']: imp['levels'] = e['levels']
+            result.append(imp)
             for di, d in enumerate(DAYS):
                 ships = (NO_HELPER if di in e['generic'] else []) + [h for h in sorted(e['helpers']) if di in e['helpers'][h]]
                 if ships:
@@ -225,6 +238,7 @@ def build(slotlists, details, results, fallbacks=()):
     report['gears'] = len(improvement)
     report['cost rows taken from other recipes of the same gear'] = inferred
     report['cost rows varying by level in the same band'] = varied
+    report['rows of single levels written to `levels`'] = level_rows
     report['cost rows filled from'] = dict(kept_rows)
     report['cost rows unknown, written as -1 (gear, recipe, band)'] = unknown_rows
     report['upgrade targets (result never submitted) filled from'] = dict(kept_target)
