@@ -133,6 +133,16 @@ def load_akashi_list(start2, refresh):
     for w in warn: print('akashi-list warning:', *w)
     return {int(g): v for g, v in imp.items()}
 
+def own_levels(rp, b):
+    """Rows of levels in range `b` different from the row of the range, {"<level>": row}"""
+    levels = collections.OrderedDict()
+    band = rp['bands'][b]; first = rp['first'].get((b, json.dumps(band, sort_keys=True)), '')
+    for level in sorted(rp['levels'][b]):
+        row = json.loads(rp['levels'][b][level])
+        # a level not seen since costs of the range first seen = outdated record before a game update
+        if row != band and rp['last'][level] >= first: levels[str(level)] = row
+    return levels
+
 def build(slotlists, details, results, fallbacks=()):
     """@param fallbacks - [(name, {gear: improvement})] to fill gaps of KCRDB, in order of priority"""
     report = collections.OrderedDict()
@@ -205,11 +215,20 @@ def build(slotlists, details, results, fallbacks=()):
                 if 2 not in rp['bands']: unknown_max += 1
             levels = collections.OrderedDict()
             for b in (0, 1):
-                for level in sorted(rp['levels'].get(b) or {}):
-                    row = json.loads(rp['levels'][b][level])
-                    # a level not seen since costs of the range first seen = outdated record before a game update
-                    outdated = rp['last'][level] < rp['first'].get((b, json.dumps(rows[b], sort_keys=True)), '')
-                    if row != rows[b] and not outdated: levels[str(level)] = row
+                if rp['levels'].get(b):
+                    own = own_levels(rp, b)
+                    # levels never seen for this recipe are taken from other recipes of the same costs too
+                    siblings = {json.dumps(own_levels(o, b)) for o in by_gear[gear]
+                        if o is not rp and o['levels'].get(b) and o['bands'][b] == rp['bands'][b]}
+                    if len(siblings) == 1:
+                        for lv, row in json.loads(next(iter(siblings))).items():
+                            if int(lv) not in rp['levels'][b]: own[lv] = row
+                    levels.update(sorted(own.items(), key=lambda kv: int(kv[0])))
+                else:
+                    # range never seen for this recipe, its costs were taken from other recipes of the same gear,
+                    # so are the levels different in that range, if all those observed agree
+                    siblings = {json.dumps(own_levels(o, b)) for o in by_gear[gear] if o['levels'].get(b)}
+                    if len(siblings) == 1 and rows[b] != UNKNOWN_ROW: levels.update(json.loads(next(iter(siblings)), object_pairs_hook=collections.OrderedDict))
             if levels: level_rows += len(levels)
             key = json.dumps([upgrade, rp['res'], rows, levels])
             e = entries.setdefault(key, {'upgrade': upgrade, 'resource': [rp['res']] + rows, 'levels': levels, 'helpers': collections.defaultdict(set), 'generic': set()})
