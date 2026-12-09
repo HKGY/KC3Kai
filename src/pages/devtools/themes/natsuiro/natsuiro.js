@@ -179,6 +179,8 @@
 		uiTimerLastUpdated = Date.now();
 		// Basic Timer Stat
 		KC3TimerManager.update();
+		// Lead alerts of Akashi / Nosaki counters
+		KC3Notification.checkCounterLeads();
 
 		// Docking ~ Akashi Timer Stat
 		let scopedFleetIds = [];

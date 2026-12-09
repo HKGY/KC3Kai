@@ -667,6 +667,79 @@
 				}
 			},
 			{
+				"id" : "alert_lead_akashi",
+				"name" : "SettingsAkashiCounterLead",
+				"type" : "radio",
+				"options" : {
+					"tooltip": "SettingsCounterLeadTip",
+					"choices" : [
+						[ 0, "SettingsCounterLeadOff" ],
+						[ 60, "SettingsCounterLead60" ],
+						[ 30, "SettingsCounterLead30" ],
+						[ 15, "SettingsCounterLead15" ],
+						[ -1, "SettingsCustom" ]
+					]
+				}
+			},
+			{
+				"id" : "alert_lead_custom_akashi",
+				"name" : "SettingsCounterLeadCustom",
+				"type" : "small_text",
+				"bound" : {
+					"min" : 1,
+					"max" : 1199,
+					"type": "Integer"
+				},
+				"options" : { "label" : "SettingsCounterLeadSeconds" }
+			},
+			{
+				"id" : "alert_lead_nosaki",
+				"name" : "SettingsNosakiCounterLead",
+				"type" : "radio",
+				"options" : {
+					"tooltip": "SettingsCounterLeadTip",
+					"choices" : [
+						[ 0, "SettingsCounterLeadOff" ],
+						[ 60, "SettingsCounterLead60" ],
+						[ 30, "SettingsCounterLead30" ],
+						[ 15, "SettingsCounterLead15" ],
+						[ -1, "SettingsCustom" ]
+					]
+				}
+			},
+			{
+				"id" : "alert_lead_custom_nosaki",
+				"name" : "SettingsCounterLeadCustom",
+				"type" : "small_text",
+				"bound" : {
+					"min" : 1,
+					"max" : 899,
+					"type": "Integer"
+				},
+				"options" : { "label" : "SettingsCounterLeadSeconds" }
+			},
+			{
+				"id" : "alert_type_lead",
+				"name" : "SettingsSoundTypeCounterLead",
+				"type" : "radio",
+				"options" : {
+					"choices" : [
+						[ 0, "None" ],
+						[ 1, "SettingsSFXpop" ],
+						[ 3, "SettingsSFXding" ],
+						[ 4, "SettingsSFXdong" ],
+						[ 5, "SettingsSFXbell" ],
+						[ 2, "SettingsCustom" ]
+					]
+				}
+			},
+			{
+				"id" : "alert_custom_lead",
+				"name" : "SettingsCustomSound",
+				"type" : "long_text",
+				"options" : { "placeholder" : "http://" }
+			},
+			{
 				"id" : "alert_type_exped",
 				"name" : "SettingsSoundTypeExped",
 				"type" : "radio",
