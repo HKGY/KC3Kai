@@ -4,7 +4,7 @@ Update improvement (Akashi Arsenal) data of Strategy Room from KCRDB,
 the crowd-sourced database of raw game API responses: https://kcrdb.hitomaru.dev/docs
 
 Usage:
-  python3 misc/kcrdb-improvement/update.py [--refresh] [--dry-run]
+  python3 misc/kcrdb-improvement/update.py [--refresh] [--dry-run] [--akashi-list <api_start2 json>]
 
 Sources:
   /remodel_slotlist         recipes listed for a helper ship on a weekday (always 3 per record,
@@ -16,9 +16,13 @@ Outputs:
   src/data/akashi.json                  weekday -> gear id -> helper ship ids
   src/data/WhoCallsTheFleet_items.nedb  `improvement` of items: costs, consumed items, upgrades
 
-Only things players have submitted are known, and a recipe never seen at max level can not be told
-from a recipe without upgrade. So wherever KCRDB has no observation, existing data of the same gear and
-helper ship is kept; costs still unknown are written as -1 (shown as `?`). All these are counted in the report.
+Helper ships and weekdays are only taken from KCRDB.
+For costs and upgrades, only things players have submitted are known, and a recipe never seen at max level
+can not be told from a recipe without upgrade. So wherever KCRDB has no observation, gaps are filled from:
+  1. https://akashi-list.me (manually maintained), if `--akashi-list` given with path of game master data
+     (response of /kcsapi/api_start2/getData), which is needed to resolve its ship names, see akashilist/
+  2. existing data of the same gear and helper ship
+Costs still unknown are written as -1 (shown as `?`). All these are counted in the report.
 Gears without any record keep their existing data.
 """
 import collections, json, os, sys, time, urllib.request
@@ -95,7 +99,37 @@ def normalize(row):
         return row[:4] + [[[row[4] or None, row[5] or 0]]]
     return row
 
-def build(slotlists, details, results, existing={}):
+def load_akashi_list(start2, refresh):
+    """Improvement data in the same format built from pages of akashi-list, only used to fill gaps"""
+    import re, shutil
+    cache = os.path.join(CACHE, 'akashi-list'); site = 'https://akashi-list.me/'
+    if refresh: shutil.rmtree(cache, ignore_errors=True)
+    os.makedirs(cache, exist_ok=True)
+    def get(url, path):
+        if os.path.exists(path) and os.path.getsize(path) > 0: return
+        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+        with urllib.request.urlopen(req, timeout=30) as r: data = r.read()
+        with open(path, 'wb') as f: f.write(data)
+        time.sleep(0.6)
+    index = os.path.join(cache, 'index.html'); get(site, index)
+    ids = []
+    for b in re.split(r'(?=<div class=(?:weapon|"weapon[^"]*") id=w\d+)', open(index, encoding='utf8').read()):
+        m = re.match(r'<div class=(?:weapon|"weapon[^"]*") id=w(\d+)', b)
+        if m and 'class=noremodel' not in b: ids.append(m.group(1))
+    for i in ids: get(site + 'detail/w%s.html' % i, os.path.join(cache, 'w%s.html' % i))
+    os.environ['KC3_START2'] = start2
+    sys.path.insert(0, os.path.join(HERE, 'akashilist'))
+    import parse, build as akashi_build
+    raw, errors = parse.parse_all(cache)
+    for e in errors: print('akashi-list page not parsed, ignored:', *e)
+    raw_path = os.path.join(cache, 'raw.json')
+    json.dump(raw, open(raw_path, 'w', encoding='utf8'), ensure_ascii=False)
+    imp, _, warn = akashi_build.main(raw_path, os.path.join(cache, 'built.json'))
+    for w in warn: print('akashi-list warning:', *w)
+    return {int(g): v for g, v in imp.items()}
+
+def build(slotlists, details, results, fallbacks=()):
+    """@param fallbacks - [(name, {gear: improvement})] to fill gaps of KCRDB, in order of priority"""
     report = collections.OrderedDict()
     # recipe id -> gear, base resources (the latest wins), helper -> days. sp_type 0 = no specific helper needed
     recipes = {}
@@ -124,31 +158,40 @@ def build(slotlists, details, results, existing={}):
     varied = sum(1 for rp in recipes.values() for levels in rp['levels'].values() if len({k for c in levels.values() for k in c}) > 1)
     improvement = {}; days = {d: {} for d in DAYS}
     inferred = 0; unknown_rows = []; unknown_target = []; unknown_max = 0
-    kept_rows = 0; kept_target = 0; kept_upgrade = 0
+    kept_rows = collections.Counter(); kept_target = collections.Counter(); kept_upgrade = collections.Counter()
     for gear in sorted(by_gear):
         entries = collections.OrderedDict()
         for rp in by_gear[gear]:
-            rows = []; old = find_existing(existing.get(gear), rp)
-            old_res = [normalize(r) for r in (old or {}).get('resource') or []]
+            rows = []
+            olds = [(name, e, [normalize(r) for r in e.get('resource') or []]) for name, e in
+                ((name, find_existing(src.get(gear), rp)) for name, src in fallbacks) if e]
+            def old_row(i):
+                return next(((name, res[i]) for name, e, res in olds if len(res) > i and is_known(res[i])), (None, None))
             for b in (0, 1):
                 row = rp['bands'].get(b)
                 if row is None:
                     # costs below max level are shared by recipes of the same gear, if all those observed agree
                     siblings = {json.dumps(o['bands'][b], sort_keys=True) for o in by_gear[gear] if b in o['bands']}
                     if len(siblings) == 1: row = json.loads(next(iter(siblings))); inferred += 1
-                    elif len(old_res) > b + 1 and is_known(old_res[b + 1]): row = old_res[b + 1]; kept_rows += 1
-                    else: row = UNKNOWN_ROW; unknown_rows.append((gear, rp['id'], b))
+                    else:
+                        name, row = old_row(b + 1)
+                        if row: kept_rows[name] += 1
+                        else: row = UNKNOWN_ROW; unknown_rows.append((gear, rp['id'], b))
                 rows.append(row)
             upgrade = rp.get('upgrade') or False
-            old_upgrade = (old or {}).get('upgrade') or False
-            old_max = old_res[3] if len(old_res) > 3 and is_known(old_res[3]) else None
             if upgrade: rows.append(rp['bands'].get(2) or UNKNOWN_ROW)
             elif rp.get('change'):
                 # known to be upgradable, but nobody submitted the result
-                if old_upgrade: upgrade = old_upgrade; kept_target += 1; rows.append(rp['bands'][2])
+                name, old_upgrade = next(((name, e['upgrade']) for name, e, res in olds if e.get('upgrade')), (None, False))
+                if old_upgrade: upgrade = old_upgrade; kept_target[name] += 1; rows.append(rp['bands'][2])
                 else: unknown_target.append((gear, rp['id'])); rows.append(NO_UPGRADE_ROW)
-            elif 2 not in rp['bands'] and old_upgrade:
-                upgrade = old_upgrade; kept_upgrade += 1; rows.append(old_max or UNKNOWN_ROW)
+            elif 2 not in rp['bands'] and olds:
+                # never seen at max level, the first source knowing this recipe tells
+                name, e, res = olds[0]
+                if e.get('upgrade'):
+                    upgrade = e['upgrade']; kept_upgrade[name] += 1
+                    rows.append(res[3] if len(res) > 3 and is_known(res[3]) else old_row(3)[1] or UNKNOWN_ROW)
+                else: rows.append(NO_UPGRADE_ROW); unknown_max += 1
             else:
                 rows.append(NO_UPGRADE_ROW)
                 if 2 not in rp['bands']: unknown_max += 1
@@ -177,12 +220,12 @@ def build(slotlists, details, results, existing={}):
     report['gears'] = len(improvement)
     report['cost rows taken from other recipes of the same gear'] = inferred
     report['cost rows varying by level in the same band'] = varied
-    report['cost rows kept from existing data'] = kept_rows
+    report['cost rows filled from'] = dict(kept_rows)
     report['cost rows unknown, written as -1 (gear, recipe, band)'] = unknown_rows
-    report['upgrade targets kept from existing data, result never submitted'] = kept_target
+    report['upgrade targets (result never submitted) filled from'] = dict(kept_target)
     report['upgrades with unknown target, left out (gear, recipe)'] = unknown_target
-    report['upgrades kept from existing data, recipe never seen at max level'] = kept_upgrade
-    report['recipes never seen at max level and no existing upgrade, assumed no upgrade'] = unknown_max
+    report['upgrades (recipe never seen at max level) filled from'] = dict(kept_upgrade)
+    report['recipes never seen at max level and no upgrade known elsewhere, assumed no upgrade'] = unknown_max
     return improvement, days, report
 
 def write_akashi_json(days, path):
@@ -219,7 +262,10 @@ def main():
     refresh = '--refresh' in sys.argv; dry = '--dry-run' in sys.argv
     data = [fetch(n, refresh) for n in ('remodel_slotlist', 'remodel_slotlist_detail', 'remodel_slot')]
     nedb = os.path.join(ROOT, 'src/data/WhoCallsTheFleet_items.nedb')
-    improvement, days, report = build(*data, load_existing(nedb))
+    fallbacks = [('existing data', load_existing(nedb))]
+    if '--akashi-list' in sys.argv:
+        fallbacks.insert(0, ('akashi-list', load_akashi_list(sys.argv[sys.argv.index('--akashi-list') + 1], refresh)))
+    improvement, days, report = build(*data, fallbacks)
     for k, v in report.items(): print('%s: %s' % (k, v))
     json.dump({'improvement': improvement, 'days': days}, open(os.path.join(CACHE, 'built.json'), 'w', encoding='utf8'))
     if dry: return
