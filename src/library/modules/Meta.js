@@ -377,6 +377,14 @@ Provides access to data on built-in JSON files
 			this._terms.troll = JSON.parse( $.ajax(repo+'lang/data/troll/terms.json', { async: false }).responseText );
 			// other language loaded here
 			this._terms.lang = KC3Translation.getJSON(repo, 'terms', true);
+			// terms of features not existed in upstream translations repo, lower priority than upstream ones
+			try {
+				const localTerms = JSON.parse( $.ajax(repo+'terms_local.json', { async: false }).responseText );
+				this._terms.lang = Object.assign({},
+					localTerms.en, localTerms[ConfigManager.language], this._terms.lang);
+			} catch(e) {
+				console.warn("Loading local terms failed", e);
+			}
 			// only load terms for Strategy Room on demand
 			if(!!forStrategy){
 				this._terms.extendLang = KC3Translation.getJSON(repo, 'terms_extend', true);
