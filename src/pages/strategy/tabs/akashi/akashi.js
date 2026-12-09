@@ -532,6 +532,56 @@
 							levelGroups.forEach(group => {
 								const range = group.from < 6 ? "0_5" : "6_9";
 								const stars = group.from === group.to ? String(group.from) : "{0}_{1}".format(group.from, group.to);
+								// lines of 0~5 go before line of 6~9, lines of 6~9 go before line of max
+								const nextLine = $(".eq_res_line.plus{0}".format(group.from < 6 ? "6_9" : "max"), ResBox);
+								let owned = 0;
+								for(let level = group.from; level <= group.to; level++){
+									owned += ((self.instances[itemId] || {}).byLevel || {})[level] || 0;
+								}
+								// Only show what are different from the line of range, mostly extra consumed items
+								const rangeRow = resArr[group.from < 6 ? 1 : 2] || [];
+								const toItems = (row) => (Array.isArray(row[4]) ? row[4] : [[row[4], row[5]]])
+									.filter(res => destructConsumeResource(res[0], res[1])[0] !== null);
+								const rangeItems = toItems(rangeRow).map(res => JSON.stringify(res));
+								const levelItems = toItems(group.row);
+								const extraItems = levelItems.filter(res => !rangeItems.includes(JSON.stringify(res)));
+								const isExtraOnly = extraItems.length === levelItems.length - rangeItems.length
+									&& [0, 1, 2, 3].every(i => group.row[i] === rangeRow[i]);
+								if(isExtraOnly){
+									// All levels of a range consuming extra items only, share one compact line
+									let extrasLine = $(".eq_res_line.level_extras.range{0}".format(range), ResBox);
+									if(!extrasLine.length){
+										extrasLine = $("<div/>").addClass("eq_res_line plus_level level_extras range" + range)
+											.append($("<div/>").addClass("eq_res_label").html("&nbsp;"))
+											.insertBefore(nextLine);
+										$("<div/>").addClass("clear").insertAfter(extrasLine);
+									}
+									const extraBox = $("<div/>").addClass("level_extra").appendTo(extrasLine);
+									$("<span/>").addClass("level_label").toggleClass("insufficient", !owned)
+										.attr("title", owned).html("&#x2605;+{0}".format(
+											group.from === group.to ? group.from : "{0}~{1}".format(group.from, group.to)
+										)).appendTo(extraBox);
+									extraItems.forEach(res => {
+										const [itemName, itemCount] = destructConsumeResource(res[0], res[1]);
+										const consumedItem = toSlotOrUseItem(itemName);
+										const isUseitem = Array.isArray(consumedItem);
+										const counts = isUseitem ? {} : self.instances[consumedItem.api_id] || {};
+										const name = isUseitem ? consumedItem[1] : KC3Meta.gearName(consumedItem.api_name);
+										const isInsufficient = isUseitem
+											? (PlayerManager.getConsumableById(consumedItem[0] || 0) || 0) < itemCount
+											: !(counts.star0 >= itemCount);
+										$("<img/>").attr("src", isUseitem ? KC3Meta.useitemIcon(consumedItem[0])
+											: KC3Meta.itemIcon((consumedItem.api_type || [])[3]))
+											.attr("title", "[{0}] {1}".format(isUseitem ? consumedItem[0] : consumedItem.api_id, name))
+											.appendTo(extraBox);
+										$("<span/>").addClass("cnt").text("x{0}".format(toAmountStr(itemCount)))
+											.toggleClass("insufficient", isInsufficient)
+											.toggleClass("locked", !isUseitem && !isInsufficient && !(counts.freestar0 >= itemCount))
+											.attr("title", name)
+											.appendTo(extraBox);
+									});
+									return;
+								}
 								// a fresh line from template, since the one in ResBox already filled
 								const levelLine = $(".eq_res_line.plus{0}".format(range), resBoxTemplate).clone();
 								levelLine.find("*").addBack().each(function(){
@@ -543,32 +593,12 @@
 								$(".eq_res_label", levelLine).html("&#x2605;+{0}".format(
 									group.from === group.to ? group.from : "{0}~+{1}".format(group.from, group.to)
 								));
-								// lines of 0~5 go before line of 6~9, lines of 6~9 go before line of max
-								levelLine.insertBefore($(".eq_res_line.plus{0}".format(group.from < 6 ? "6_9" : "max"), ResBox));
+								levelLine.insertBefore(nextLine);
 								$("<div/>").addClass("clear").insertAfter(levelLine);
-								if(self.instances[itemId]){
-									let owned = 0;
-									for(let level = group.from; level <= group.to; level++){
-										owned += (self.instances[itemId].byLevel || {})[level] || 0;
-									}
-									self.instances[itemId]["star" + stars] = owned;
-								}
+								if(self.instances[itemId]) self.instances[itemId]["star" + stars] = owned;
 								showDevScrew(stars, group.row[0], group.row[1], group.row[2], group.row[3]);
 								checkDevScrew(stars, itemId, group.row[1], group.row[2]);
-								// Only show what are different from the line of range, mostly extra consumed items
-								const rangeRow = resArr[group.from < 6 ? 1 : 2] || [];
-								const toItems = (row) => (Array.isArray(row[4]) ? row[4] : [[row[4], row[5]]])
-									.filter(res => destructConsumeResource(res[0], res[1])[0] !== null);
-								const rangeItems = toItems(rangeRow).map(res => JSON.stringify(res));
-								const levelItems = toItems(group.row);
-								const extraItems = levelItems.filter(res => !rangeItems.includes(JSON.stringify(res)));
-								const isExtraOnly = extraItems.length === levelItems.length - rangeItems.length;
-								if(isExtraOnly && [0, 1, 2, 3].every(i => group.row[i] === rangeRow[i])){
-									$(".eq_res_icon.devmats,.eq_res_value.devmats,.eq_res_icon.screws,.eq_res_value.screws", levelLine)
-										.css("visibility", "hidden");
-								}
-								showConsumedItemList(stars, isExtraOnly ?
-									(extraItems.length ? extraItems : [[null, 0]]) : group.row[4], group.row[5]);
+								showConsumedItemList(stars, group.row[4], group.row[5]);
 							});
 							if(imp.upgrade && imp.upgrade[0] > 0){
 								showDevScrew("max", resArr[3][0], resArr[3][1], resArr[3][2], resArr[3][3]);
@@ -603,7 +633,7 @@
 								hasGear && hasShip && (
 								$(".eq_res_line.material", ResBox).hasClass("insufficient") ||
 								$(".eq_res_line.insufficient", ResBox).length >=
-									$(".eq_res_line", ResBox).length - 1
+									$(".eq_res_line", ResBox).not(".level_extras").length - 1
 								)
 							);
 						});
