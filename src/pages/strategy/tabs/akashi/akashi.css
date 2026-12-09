@@ -300,6 +300,23 @@
 	height:18px;
 	vertical-align:middle;
 }
+.tab_akashi .eq_res .eq_res_line.level_extras {
+	overflow:hidden;
+	box-sizing:border-box;
+	padding-left:20px;
+}
+.tab_akashi .eq_res .eq_res_line.level_extras > .eq_res_label {
+	display:none;
+}
+.tab_akashi .eq_res .level_extra .name {
+	display:inline-block;
+	max-width:150px;
+	font-size:12px;
+	vertical-align:middle;
+	overflow:hidden;
+	white-space:nowrap;
+	text-overflow:ellipsis;
+}
 .tab_akashi .eq_res .level_extra .cnt {
 	color:#7bcb52;
 	font-size:12px;
