@@ -1,0 +1,230 @@
+#!/usr/bin/env python3
+"""
+Update improvement (Akashi Arsenal) data of Strategy Room from KCRDB,
+the crowd-sourced database of raw game API responses: https://kcrdb.hitomaru.dev/docs
+
+Usage:
+  python3 misc/kcrdb-improvement/update.py [--refresh] [--dry-run]
+
+Sources:
+  /remodel_slotlist         recipes listed for a helper ship on a weekday (always 3 per record,
+                            so all records of the same helper and day are united)
+  /remodel_slotlist_detail  costs of a recipe on a star level
+  /remodel_slot             results, used to know which gear a recipe upgrades to
+
+Outputs:
+  src/data/akashi.json                  weekday -> gear id -> helper ship ids
+  src/data/WhoCallsTheFleet_items.nedb  `improvement` of items: costs, consumed items, upgrades
+
+Only things players have submitted are known, and a recipe never seen at max level can not be told
+from a recipe without upgrade. So wherever KCRDB has no observation, existing data of the same gear and
+helper ship is kept; costs still unknown are written as -1 (shown as `?`). All these are counted in the report.
+Gears without any record keep their existing data.
+"""
+import collections, json, os, sys, time, urllib.request
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+CACHE = os.path.join(HERE, '.cache')
+API = 'https://kcrdb.hitomaru.dev/'
+PAGE = 1000
+DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
+# ids of Akashi, used by akashi.json for recipes requiring no specific helper ship
+NO_HELPER = [182, 187]
+UNKNOWN_ROW = [-1, -1, -1, -1, [[None, 0]]]
+NO_UPGRADE_ROW = [0, 0, 0, 0, [[None, 0]]]
+
+def fetch(name, refresh):
+    """All records of an endpoint, cached by pages"""
+    os.makedirs(CACHE, exist_ok=True)
+    records = {}; page = 0
+    while True:
+        path = os.path.join(CACHE, '%s_%d.json' % (name, page))
+        if refresh or not os.path.exists(path):
+            url = '%s%s?limit=%d&offset=%d&sort=id' % (API, name, PAGE, page * PAGE)
+            req = urllib.request.Request(url, headers={'User-Agent': 'KC3Kai-improvement-updater'})
+            with urllib.request.urlopen(req, timeout=120) as r: data = r.read()
+            with open(path, 'wb') as f: f.write(data)
+            time.sleep(1)
+        d = json.load(open(path, encoding='utf8'))
+        for it in d['items']: records[it['id']] = it
+        page += 1
+        if page * PAGE >= d['total'] or not d['items']: break
+    return sorted(records.values(), key=lambda x: x['createdAt'])
+
+def band_of(level): return 0 if level < 6 else 1 if level < 10 else 2
+
+def cost_row(d):
+    items = []
+    for id_key, num_key, fmt in (('api_req_slot_id', 'api_req_slot_num', None), ('api_req_slot_id2', 'api_req_slot_num2', None),
+            ('api_req_useitem_id', 'api_req_useitem_num', 'consumable_%d'), ('api_req_useitem_id2', 'api_req_useitem_num2', 'consumable_%d')):
+        if d.get(id_key) and d.get(num_key):
+            items.append([fmt % d[id_key] if fmt else d[id_key], d[num_key]])
+    return [d['api_req_buildkit'], d['api_certain_buildkit'], d['api_req_remodelkit'], d['api_certain_remodelkit'], items or [[None, 0]]]
+
+def most_common(counter_by_level):
+    """Costs may differ by level in a band, WCTF format keeps one per band: the most observed, the lower level on ties"""
+    total = collections.Counter(); first = {}
+    for level in sorted(counter_by_level):
+        for key, n in counter_by_level[level].items():
+            total[key] += n; first.setdefault(key, level)
+    return json.loads(max(total, key=lambda k: (total[k], -first[k])))
+
+def load_existing(path):
+    existing = {}
+    for l in open(path, encoding='utf8'):
+        if l.strip():
+            d = json.loads(l)
+            if d.get('improvement'): existing[d['id']] = d['improvement']
+    return existing
+
+def find_existing(entries, rp):
+    """Existing entry of the same gear which is for the same helper ships of the recipe"""
+    if not entries: return None
+    if len(entries) == 1: return entries[0]
+    for e in entries:
+        for req in e.get('req') or []:
+            ships = req[1] if len(req) > 1 else False
+            if (not ships and rp['generic']) or (ships and any(h in ships for h in rp['helpers'])): return e
+    return None
+
+def is_known(row): return isinstance(row, list) and len(row) == 5 and min(row[:4]) >= 0
+
+def normalize(row):
+    """Old style rows of existing data: [dev, devGS, screw, screwGS, itemId, itemCount]"""
+    if isinstance(row, list) and len(row) == 6 and not isinstance(row[4], list):
+        return row[:4] + [[[row[4] or None, row[5] or 0]]]
+    return row
+
+def build(slotlists, details, results, existing={}):
+    report = collections.OrderedDict()
+    # recipe id -> gear, base resources (the latest wins), helper -> days. sp_type 0 = no specific helper needed
+    recipes = {}
+    for rec in slotlists:
+        for r in rec['data']:
+            rp = recipes.setdefault(r['api_id'], {'helpers': collections.defaultdict(set), 'days': set(), 'bands': {}, 'levels': collections.defaultdict(lambda: collections.defaultdict(collections.Counter))})
+            rp['gear'] = r['api_slot_id']; rp['generic'] = r['api_sp_type'] == 0
+            rp['res'] = [r['api_req_fuel'], r['api_req_bull'], r['api_req_steel'], r['api_req_bauxite']]
+            rp['days'].add(rec['day'])
+            if not rp['generic']: rp['helpers'][rec['helper_ship_id']].add(rec['day'])
+    for rec in details:
+        rp = recipes.get(rec['api_id'])
+        if not rp or rp['gear'] != rec['api_slot_id']: continue
+        level = rec['api_slot_level']
+        rp['levels'][band_of(level)][level][json.dumps(cost_row(rec['data']), sort_keys=True)] += 1
+        if level == 10: rp['change'] = rp.get('change') or bool(rec['data'].get('api_change_flag'))
+    for rec in results:
+        rp = recipes.get(rec['api_id']); d = rec['data']; after = d.get('api_after_slot') or {}
+        if not rp or rec['api_slot_level'] != 10 or not d.get('api_remodel_flag') or not after.get('api_slotitem_id'): continue
+        if after['api_slotitem_id'] != rp['gear']: rp['upgrade'] = [after['api_slotitem_id'], after.get('api_level', 0)]
+    by_gear = collections.defaultdict(list)
+    for rid in sorted(recipes):
+        rp = recipes[rid]; rp['id'] = rid
+        for b, levels in rp['levels'].items(): rp['bands'][b] = most_common(levels)
+        by_gear[rp['gear']].append(rp)
+    varied = sum(1 for rp in recipes.values() for levels in rp['levels'].values() if len({k for c in levels.values() for k in c}) > 1)
+    improvement = {}; days = {d: {} for d in DAYS}
+    inferred = 0; unknown_rows = []; unknown_target = []; unknown_max = 0
+    kept_rows = 0; kept_target = 0; kept_upgrade = 0
+    for gear in sorted(by_gear):
+        entries = collections.OrderedDict()
+        for rp in by_gear[gear]:
+            rows = []; old = find_existing(existing.get(gear), rp)
+            old_res = [normalize(r) for r in (old or {}).get('resource') or []]
+            for b in (0, 1):
+                row = rp['bands'].get(b)
+                if row is None:
+                    # costs below max level are shared by recipes of the same gear, if all those observed agree
+                    siblings = {json.dumps(o['bands'][b], sort_keys=True) for o in by_gear[gear] if b in o['bands']}
+                    if len(siblings) == 1: row = json.loads(next(iter(siblings))); inferred += 1
+                    elif len(old_res) > b + 1 and is_known(old_res[b + 1]): row = old_res[b + 1]; kept_rows += 1
+                    else: row = UNKNOWN_ROW; unknown_rows.append((gear, rp['id'], b))
+                rows.append(row)
+            upgrade = rp.get('upgrade') or False
+            old_upgrade = (old or {}).get('upgrade') or False
+            old_max = old_res[3] if len(old_res) > 3 and is_known(old_res[3]) else None
+            if upgrade: rows.append(rp['bands'].get(2) or UNKNOWN_ROW)
+            elif rp.get('change'):
+                # known to be upgradable, but nobody submitted the result
+                if old_upgrade: upgrade = old_upgrade; kept_target += 1; rows.append(rp['bands'][2])
+                else: unknown_target.append((gear, rp['id'])); rows.append(NO_UPGRADE_ROW)
+            elif 2 not in rp['bands'] and old_upgrade:
+                upgrade = old_upgrade; kept_upgrade += 1; rows.append(old_max or UNKNOWN_ROW)
+            else:
+                rows.append(NO_UPGRADE_ROW)
+                if 2 not in rp['bands']: unknown_max += 1
+            key = json.dumps([upgrade, rp['res'], rows])
+            e = entries.setdefault(key, {'upgrade': upgrade, 'resource': [rp['res']] + rows, 'helpers': collections.defaultdict(set), 'generic': set()})
+            for h, ds in rp['helpers'].items(): e['helpers'][h] |= ds
+            if rp['generic']: e['generic'] |= rp['days']
+        result = []
+        for e in entries.values():
+            req = []
+            if e['generic']: req.append([[d in e['generic'] for d in range(7)], False])
+            patterns = collections.OrderedDict()
+            for h in sorted(e['helpers']): patterns.setdefault(tuple(sorted(e['helpers'][h])), []).append(h)
+            for ds, ships in patterns.items(): req.append([[d in ds for d in range(7)], ships])
+            result.append({'upgrade': e['upgrade'], 'req': req, 'resource': e['resource']})
+            for di, d in enumerate(DAYS):
+                ships = (NO_HELPER if di in e['generic'] else []) + [h for h in sorted(e['helpers']) if di in e['helpers'][h]]
+                if ships:
+                    cur = days[d].setdefault(str(gear), [])
+                    cur.extend(s for s in ships if s not in cur)
+        # entries with upgrade last, like existing data
+        improvement[str(gear)] = sorted(result, key=lambda e: bool(e['upgrade']))
+    report['records (list / detail / result)'] = '%d / %d / %d' % (len(slotlists), len(details), len(results))
+    report['helper ships seen'] = len({r['helper_ship_id'] for r in slotlists})
+    report['recipes'] = len(recipes)
+    report['gears'] = len(improvement)
+    report['cost rows taken from other recipes of the same gear'] = inferred
+    report['cost rows varying by level in the same band'] = varied
+    report['cost rows kept from existing data'] = kept_rows
+    report['cost rows unknown, written as -1 (gear, recipe, band)'] = unknown_rows
+    report['upgrade targets kept from existing data, result never submitted'] = kept_target
+    report['upgrades with unknown target, left out (gear, recipe)'] = unknown_target
+    report['upgrades kept from existing data, recipe never seen at max level'] = kept_upgrade
+    report['recipes never seen at max level and no existing upgrade, assumed no upgrade'] = unknown_max
+    return improvement, days, report
+
+def write_akashi_json(days, path):
+    old = json.load(open(path, encoding='utf-8-sig'))
+    known = {g for d in DAYS for g in days[d]}
+    lines = ['{']
+    for di, d in enumerate(DAYS):
+        merged = {g: v for g, v in old.get(d, {}).items() if g not in known}
+        merged.update(days[d])
+        lines.append('\t"%s" : {' % d)
+        keys = sorted(merged, key=int)
+        for ki, g in enumerate(keys):
+            lines.append('\t\t"%s" : [ %s ]%s' % (g, ', '.join(map(str, merged[g])), ',' if ki < len(keys) - 1 else ''))
+        lines.append('\t}' + (',' if di < len(DAYS) - 1 else ''))
+    lines.append('}')
+    open(path, 'w', encoding='utf8', newline='\n').write('\n'.join(lines) + '\n')
+
+def write_nedb(imp, path):
+    dump = lambda o: json.dumps(o, separators=(',', ':'), ensure_ascii=False)
+    lines = [l for l in open(path, encoding='utf8').read().split('\n') if l]
+    seen = set(); out = []
+    for l in lines:
+        d = json.loads(l)
+        if str(d['id']) in imp:
+            d['improvement'] = imp[str(d['id'])]; d['improvable'] = True
+            l = dump(d)
+        seen.add(str(d['id'])); out.append(l)
+    for g in sorted(set(imp) - seen, key=int):
+        out.append(dump({'id': int(g), 'improvable': True, 'improvement': imp[g]}))
+    open(path, 'w', encoding='utf8', newline='\n').write('\n'.join(out) + '\n')
+    return len(out)
+
+def main():
+    refresh = '--refresh' in sys.argv; dry = '--dry-run' in sys.argv
+    data = [fetch(n, refresh) for n in ('remodel_slotlist', 'remodel_slotlist_detail', 'remodel_slot')]
+    nedb = os.path.join(ROOT, 'src/data/WhoCallsTheFleet_items.nedb')
+    improvement, days, report = build(*data, load_existing(nedb))
+    for k, v in report.items(): print('%s: %s' % (k, v))
+    json.dump({'improvement': improvement, 'days': days}, open(os.path.join(CACHE, 'built.json'), 'w', encoding='utf8'))
+    if dry: return
+    write_akashi_json(days, os.path.join(ROOT, 'src/data/akashi.json'))
+    count = write_nedb(improvement, nedb)
+    print('item db has %d entries now, update `expectedItemCount` in src/library/modules/WhoCallsTheFleetDb.js if changed' % count)
+
+if __name__ == '__main__': main()
