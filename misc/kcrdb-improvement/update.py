@@ -224,51 +224,52 @@ def find_misattributed(slotlists, series):
       * the same list on the same day is submitted much more with helpers of another series,
       * and its recipes of specific helpers are never seen in any other list of its own series.
     -> {id of record: [id of real helper ships]}"""
-    menu = lambda rec: tuple(sorted((r['api_id'], r['api_sp_type']) for r in rec['data']))
+    menu = lambda rec: tuple(sorted((r['api_id'], r['api_slot_id'], r['api_sp_type']) for r in rec['data']))
     by_menu = collections.defaultdict(collections.Counter); support = collections.Counter()
     for rec in slotlists:
         by_menu[(rec['day'], menu(rec))][rec['helper_ship_id']] += rec['hit']
         for r in rec['data']:
-            if r['api_sp_type']: support[(series.get(rec['helper_ship_id']), r['api_id'])] += rec['hit']
+            if r['api_sp_type']: support[(series.get(rec['helper_ship_id']), r['api_id'], r['api_slot_id'])] += rec['hit']
     found = {}
     for rec in slotlists:
         own = series.get(rec['helper_ship_id'])
-        special = [r['api_id'] for r in rec['data'] if r['api_sp_type']]
+        special = [(r['api_id'], r['api_slot_id']) for r in rec['data'] if r['api_sp_type']]
         if own is None or not special: continue
         peers = by_menu[(rec['day'], menu(rec))]
         mine = sum(n for h, n in peers.items() if series.get(h) == own)
         others = {h: n for h, n in peers.items() if series.get(h) != own}
-        if mine <= 2 and sum(others.values()) >= 3 * mine + 2 and all(support[(own, rid)] == mine for rid in special):
+        if mine <= 2 and sum(others.values()) >= 3 * mine + 2 and all(support[(own,) + rid] == mine for rid in special):
             found[rec['id']] = sorted(others)
     return found
 def build(slotlists, details, results, fallbacks=(), start2=None):
     """@param fallbacks - [(name, {gear: improvement})] to fill gaps of KCRDB, in order of priority"""
     report = collections.OrderedDict()
     # recipe id -> gear, base resources (the latest wins), helper -> days. sp_type 0 = no specific helper needed
+    # ids are not stable: some were swapped between gears by a game update, so a recipe is told by id and gear
     recipes = {}
     misattributed = find_misattributed(slotlists, load_ship_series(start2))
     for rec in slotlists:
         for r in rec['data']:
-            rp = recipes.setdefault(r['api_id'], {'helpers': collections.defaultdict(set), 'days': set(), 'bands': {}, 'levels': collections.defaultdict(dict), 'recs': collections.defaultdict(list), 'overrides': {}})
+            rp = recipes.setdefault((r['api_id'], r['api_slot_id']), {'helpers': collections.defaultdict(set), 'days': set(), 'bands': {}, 'levels': collections.defaultdict(dict), 'recs': collections.defaultdict(list), 'overrides': {}})
             rp['gear'] = r['api_slot_id']; rp['generic'] = r['api_sp_type'] == 0
             rp['res'] = [r['api_req_fuel'], r['api_req_bull'], r['api_req_steel'], r['api_req_bauxite']]
             rp['days'].add(rec['day'])
             if not rp['generic'] and rec['id'] not in misattributed: rp['helpers'][rec['helper_ship_id']].add(rec['day'])
     for rec in details:
-        rp = recipes.get(rec['api_id'])
-        if not rp or rp['gear'] != rec['api_slot_id']: continue
+        rp = recipes.get((rec['api_id'], rec['api_slot_id']))
+        if not rp: continue
         level = rec['api_slot_level']
         # records are sorted by time
         rp['levels'][band_of(level)][level] = True
         rp['recs'][band_of(level)].append((rec['createdAt'], level, cost_row(rec['data'])))
         if level == 10: rp['change'] = rp.get('change') or bool(rec['data'].get('api_change_flag'))
     for rec in results:
-        rp = recipes.get(rec['api_id']); d = rec['data']; after = d.get('api_after_slot') or {}
+        rp = recipes.get((rec['api_id'], rec['api_slot_id'])); d = rec['data']; after = d.get('api_after_slot') or {}
         if not rp or rec['api_slot_level'] != 10 or not d.get('api_remodel_flag') or not after.get('api_slotitem_id'): continue
         if after['api_slotitem_id'] != rp['gear']: rp['upgrade'] = [after['api_slotitem_id'], after.get('api_level', 0)]
     by_gear = collections.defaultdict(list)
     for rid in sorted(recipes):
-        rp = recipes[rid]; rp['id'] = rid
+        rp = recipes[rid]; rp['id'] = rid[0]
 
         by_gear[rp['gear']].append(rp)
     cost_changes = 0; ignored_records = 0
