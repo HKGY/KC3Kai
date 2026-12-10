@@ -16,8 +16,7 @@ Outputs:
   src/data/akashi.json                  weekday -> gear id -> helper ship ids
   src/data/WhoCallsTheFleet_items.nedb  `improvement` of items: costs, consumed items, upgrades
 
-Helper ships and weekdays are only taken from KCRDB.
-For costs and upgrades, only things players have submitted are known, and a recipe never seen at max level
+For helper ships, costs and upgrades, only things players have submitted are known, and a recipe never seen at max level
 can not be told from a recipe without upgrade. So wherever KCRDB has no observation, gaps are filled from:
   1. https://akashi-list.me (manually maintained), if `--akashi-list` given with path of game master data
      (response of /kcsapi/api_start2/getData), which is needed to resolve its ship names, see akashilist/
@@ -278,6 +277,7 @@ def build(slotlists, details, results, fallbacks=(), start2=None):
             cost_changes += changed; ignored_records += ignored
     improvement = {}; days = {d: {} for d in DAYS}
     capped = set(); level_rows = 0; inferred = 0; unknown_rows = []; unknown_target = []; unknown_max = 0
+    kept_helpers = collections.Counter(); unknown_helpers = []
     kept_levels = collections.Counter(); kept_rows = collections.Counter(); kept_target = collections.Counter(); kept_upgrade = collections.Counter()
     for gear in sorted(by_gear):
         entries = collections.OrderedDict()
@@ -345,6 +345,24 @@ def build(slotlists, details, results, fallbacks=(), start2=None):
             e = entries.setdefault(key, {'upgrade': upgrade, 'resource': [rp['res']] + rows, 'levels': levels, 'maxLevel': max_level, 'helpers': collections.defaultdict(set), 'generic': set()})
             for h, ds in rp['helpers'].items(): e['helpers'][h] |= ds
             if rp['generic']: e['generic'] |= rp['days']
+        # helper ships nobody has submitted a list with are filled from akashi-list, which might miss some but
+        # hardly lists wrong ones. Put into the entry having the same helper, the same upgrade or other helpers
+        # of the same akashi-list entry.
+        for name, src in fallbacks:
+            if name != 'akashi-list': continue
+            for old in src.get(gear) or []:
+                ships = {h for req in old.get('req') or [] for h in (req[1] or [])}
+                for req in old.get('req') or []:
+                    for h in req[1] or []:
+                        missing = {d for d in range(7) if req[0][d]} - {d for e in entries.values() for d in e['helpers'].get(h, ())}
+                        if not missing: continue
+                        cands = list(entries.values())
+                        target = next((e for e in cands if h in e['helpers']), None) \
+                            or next((e for e in cands if e['helpers'] and e['upgrade'] == old.get('upgrade')), None) \
+                            or next((e for e in cands if ships & set(e['helpers'])), None) \
+                            or (cands[0] if len(cands) == 1 and cands[0]['helpers'] else None)
+                        if not target: unknown_helpers.append((gear, h)); continue
+                        target['helpers'][h] |= missing; kept_helpers[name] += len(missing)
         result = []
         for e in entries.values():
             req = []
@@ -367,6 +385,8 @@ def build(slotlists, details, results, fallbacks=(), start2=None):
     report['helper ships seen'] = len({r['helper_ship_id'] for r in slotlists})
     report['lists submitted with wrong helper ship, helper ignored (helper, day, real helpers)'] = sorted(
         (rec['helper_ship_id'], DAYS[rec['day']], misattributed[rec['id']]) for rec in slotlists if rec['id'] in misattributed)
+    report['helper ships on days (never submitted) filled from'] = dict(kept_helpers)
+    report['helper ships of akashi-list fitting no recipe, left out (gear, helper)'] = unknown_helpers
     report['recipes'] = len(recipes)
     report['gears'] = len(improvement)
     report['cost rows taken from other recipes of the same gear'] = inferred
