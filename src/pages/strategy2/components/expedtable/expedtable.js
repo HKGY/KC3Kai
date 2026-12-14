@@ -117,6 +117,8 @@
     return {
       id: eId,
       name: expedInfo.name,
+      monthly: expedInfo.monthly,
+      monthlyDone: !!Expedition.isMonthlyExpedDone(eId),
       resource: expedInfo.resource,
       time: masterInfo.api_time,
       timeText,
@@ -237,7 +239,7 @@
             method: "id",
             ascending: false,
           },
-          order: expedConfig === false ? [] : Expedition.allExpedIds.slice(),
+          order: expedConfig === false ? [] : Expedition.monthlyExpedsLast(Expedition.allExpedIds),
           // edit forms by expedition id, kept while the config does not change
           drafts: {},
           expanded: {},
@@ -382,7 +384,7 @@
           if (this.sort && this.sort.method === method) {
             // reverse current list instead of actual sorting
             this.sort.ascending = !this.sort.ascending;
-            this.order.reverse();
+            this.order = Expedition.monthlyExpedsLast(this.order.reverse());
             return;
           }
           let getter;
@@ -397,6 +399,8 @@
           this.sort = { method, ascending: false };
           // tie break by id for an idempotent result.
           this.order.sort((a, b) => getter(a) - getter(b) || a - b);
+          // monthly expeditions are not compared with repeatable ones
+          this.order = Expedition.monthlyExpedsLast(this.order);
         },
         deselectResourceSorters() {
           if (this.sort && SORTERS.find((sorter) => sorter.method === this.sort.method).resource) {

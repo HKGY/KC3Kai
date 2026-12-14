@@ -151,6 +151,19 @@
 	width: 20px;
 }
 
+.tab_expedtable .exped_row.monthly .exped_view .info_col.id {
+	color: #f90;
+	font-weight: bold;
+}
+
+.tab_expedtable .exped_row.monthly_done .exped_view {
+	opacity: 0.4;
+}
+
+.tab_expedtable .exped_row.monthly_done .exped_view .info_col.id {
+	text-decoration: line-through;
+}
+
 .tab_expedtable .exped_row .exped_view .info_col.time {
 	width: 60px;
 }

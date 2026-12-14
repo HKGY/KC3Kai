@@ -2213,6 +2213,13 @@ Previously known as "Reactor"
 				// Actual Monthly Expedition reset time in seconds,
 				// might be more in this array for other time periods?
 				PlayerManager.hq.monthlyExpedResetTime = response.api_data.api_limit_time[0] || 0;
+				// Monthly expeditions already completed (state 2) before next reset
+				if(Array.isArray(response.api_data.api_list_items)) {
+					PlayerManager.hq.monthlyExpedDone = response.api_data.api_list_items
+						.filter(item => item.api_state === 2
+							&& (KC3Master.mission(item.api_mission_id) || {}).api_reset_type === 1)
+						.map(item => item.api_mission_id);
+				}
 				PlayerManager.hq.save();
 			}
 			KC3Network.trigger("ExpeditionSelection");
@@ -2244,6 +2251,14 @@ Previously known as "Reactor"
 				params:params,
 				response:response.api_data
 			});
+			
+			// Mark monthly expedition as completed without visiting expedition selection screen again
+			if(expedNum && response.api_data.api_clear_result > 0
+				&& (KC3Master.mission(expedNum) || {}).api_reset_type === 1
+				&& !(PlayerManager.hq.monthlyExpedDone || []).includes(expedNum)) {
+				PlayerManager.hq.monthlyExpedDone = (PlayerManager.hq.monthlyExpedDone || []).concat(expedNum);
+				PlayerManager.hq.save();
+			}
 			
 			if(!expedNum) {
 				console.warn("Fleet #" + deckId + " has lost its expedition id num for unknown reason", response.api_data);

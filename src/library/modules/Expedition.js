@@ -183,6 +183,23 @@ Expedition: Expedition information, income estimation, scoring and utils for Exp
 		};
 	}
 
+	// Completion of monthly expeditions recorded from game, forgotten after the reset time passed.
+	// returns: undefined if not a monthly one, otherwise true or false
+	function isMonthlyExpedDone(eId) {
+		if (!getExpedInfo(eId).monthly)
+			return undefined;
+		// read the latest saved by game panel, since page may be kept open for a long time
+		let hq = localStorage.player ? JSON.parse(localStorage.player) : PlayerManager.hq;
+		let resetTime = (hq.monthlyExpedResetTime || 0) * 1000;
+		return Date.now() < resetTime && (hq.monthlyExpedDone || []).indexOf(eId) !== -1;
+	}
+
+	// Sorts monthly expeditions after the others, order kept otherwise
+	function monthlyExpedsLast(expedIds) {
+		return expedIds.filter( eId => !getExpedInfo(eId).monthly )
+			.concat( expedIds.filter( eId => getExpedInfo(eId).monthly ) );
+	}
+
 	// Minimal compositions and the cost model of helpers library only cover expeditions 1~40,
 	// for the others, sample fleet of master data is used as the composition.
 	let hasMinCompo = eId => eId >= 1 && eId <= 40;
@@ -533,6 +550,8 @@ Expedition: Expedition information, income estimation, scoring and utils for Exp
 		saturate,
 		allExpedIds,
 		getExpedInfo,
+		isMonthlyExpedDone,
+		monthlyExpedsLast,
 
 		generateRandomConfig,
 		generateNormalConfig,

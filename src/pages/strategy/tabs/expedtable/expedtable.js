@@ -337,7 +337,7 @@
 			console.assert(expedConfig !== false);
 			var factory = $(".tab_expedtable .factory");
 			var expedTableRoot = $("#exped_table_content_root");
-			let allExpeds = allExpedIds;
+			let allExpeds = Expedition.monthlyExpedsLast(allExpedIds);
 
 			function makeWinItem( jqObj, winItemArr ) {
 				var itemId = winItemArr[0];
@@ -377,6 +377,12 @@
 					$.extend( {}, resourceInfo, { time: masterInfo.api_time }));
 
 				$(".info_col.id", expedRow).text( expedInfo.name );
+				if (expedInfo.monthly) {
+					let monthlyDone = Expedition.isMonthlyExpedDone( eId );
+					expedRow.addClass("monthly").toggleClass("monthly_done", monthlyDone);
+					$(".info_col.id", expedRow).attr("title",
+						monthlyDone ? "Monthly, completed" : "Monthly, not completed yet");
+				}
 				let timeText = String( 60 * masterInfo.api_time ).toHHMMSS();
 				// total expedition time always ends with ":00" in HH:MM:SS representation,
 				// so we can cut that out as we've done in exped scorer
@@ -488,6 +494,12 @@
 			let expedTableRoot = $("#exped_table_content_root");
 
 			// arrayTransformer :: [<jqObj of exped row>] -> [<jqObj of exped row>]
+			// monthly expeditions are not compared with repeatable ones
+			function monthlyRowsLast(expedRows) {
+				return expedRows.filter( x => !$(x).hasClass("monthly") )
+					.concat( expedRows.filter( x => $(x).hasClass("monthly") ) );
+			}
+
 			function rearrangeExpedRows(arrayTransformer) {
 				var expedRows = $(".exped_row", expedTableRoot).toArray();
 				expedRows.map( (x) => $(x).detach() );
@@ -525,15 +537,15 @@
 					let nowAscending = ! oldMethod.ascending;
 					$(".ord",this).html(nowAscending ? "&#9650;" : "&#9660;");
 					$(".ord",this).data("order", nowAscending ? "asc" : "desc");
-					rearrangeExpedRows( x => x.reverse() );
+					rearrangeExpedRows( x => monthlyRowsLast( x.reverse() ) );
 				} else {
 					// sortBy :: Ord x => (a -> x) -> [a] -> [a]
 					// "getter" extracts a value from element for comparison
-					let sortBy = (getter) => (xs) => xs.sort( function (a,b) {
+					let sortBy = (getter) => (xs) => monthlyRowsLast( xs.sort( function (a,b) {
 						let retVal = getter(a) - getter(b);
 						// tie break by id for an idempotent result.
 						return retVal === 0 ? $(a).data("id") - $(b).data("id") : retVal;
-					});
+					}) );
 					console.assert(
 						["id","time","fuel","ammo","steel","bauxite"].indexOf(thisMethod) !== -1);
 					let getter;
