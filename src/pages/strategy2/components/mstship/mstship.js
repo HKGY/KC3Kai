@@ -80,6 +80,7 @@
           abyssal: null,
           subtitles: "",
           saltVersion: 0,
+          keepVersion: 0,
         };
       },
       computed: {
@@ -319,6 +320,15 @@
         },
         saltTerm() {
           return this.isSalted ? "MasterShipSaltUnCheck" : "MasterShipSaltCheck";
+        },
+        keepCopies() {
+          // `keepVersion` changes when the config is edited in place
+          return this.keepVersion >= 0 ? ConfigManager.getShipKeepCopies(this.shipId) : 1;
+        },
+        keepCopiesText() {
+          return this.keepCopies > 1
+            ? KC3Meta.term("MasterShipKeepCopies").format(this.keepCopies)
+            : KC3Meta.term("MasterShipKeepCopiesNone");
         },
       },
       watch: {
@@ -881,6 +891,11 @@
           }
           ConfigManager.save();
           this.saltVersion += 1;
+        },
+
+        scrollKeepCopies() {
+          ConfigManager.scrollShipKeepCopies(this.shipId);
+          this.keepVersion += 1;
         },
 
         /** Html tooltips build their content on hover, from the current ship. */

@@ -903,6 +903,16 @@
 	margin: 2px;
 }
 
+.tab_mstship .shipInfo .tokubest .keep-copies {
+	border: 1px solid #555;
+	background: #ddd;
+}
+
+.tab_mstship .shipInfo .tokubest .keep-copies.specified {
+	border: 1px solid #a60;
+	background: #fc6;
+}
+
 .tab_mstship .shipInfo:not(.salted) .tokubest .salty-zone {
 	border: 1px solid #242;
 	background: #8c8;

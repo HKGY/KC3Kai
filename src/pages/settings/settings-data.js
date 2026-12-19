@@ -15,6 +15,7 @@
     "wish_list",
     "lock_list",
     "lock_prep",
+    "ship_keep_copies",
     "pan_size",
     "pan_gear_holder",
     "pan_moon_consumables",

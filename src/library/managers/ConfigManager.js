@@ -363,6 +363,7 @@ Retrieves when needed to apply on components
 				rv_exped_fleet_combined_idle      : false,
 				rv_exped_fleet_support_idle       : false,
 				rv_ship_destroy                   : true,
+				rv_ship_destroy_keep              : true,
 
 				// #endregion
 
@@ -438,6 +439,8 @@ Retrieves when needed to apply on components
 				salt_list               : new KC3ShipMasterList(),
 				wish_list               : new KC3ShipMasterList(),
 				lock_list               : new KC3ShipRosterList(),
+				/** Copies to keep of a ship, by its base form master id, checked on destroying. */
+				ship_keep_copies        : {},
 				lock_prep               : [],
 				pan_size                : "big",
 				pan_gear_holder         : "black",
@@ -753,6 +756,27 @@ Retrieves when needed to apply on components
 			this.loadIfNecessary();
 			this.rankPtsMode = (this.rankPtsMode % 2) + 1;
 			this.save();
+		},
+
+		// Get how many copies of a ship should be kept, 1 if not specified
+		getShipKeepCopies :function(masterId){
+			const originId = RemodelDb.originOf(masterId) || masterId;
+			return Math.max(1, Number((this.ship_keep_copies || {})[originId]) || 1);
+		},
+
+		// Scroll copies to keep of a ship: not specified (1) -> 2 -> 3 -> 4 -> not specified
+		scrollShipKeepCopies :function(masterId){
+			this.loadIfNecessary();
+			const originId = RemodelDb.originOf(masterId) || masterId;
+			const copies = (this.getShipKeepCopies(originId) % 4) + 1;
+			if (!this.ship_keep_copies) this.ship_keep_copies = {};
+			if (copies > 1) {
+				this.ship_keep_copies[originId] = copies;
+			} else {
+				delete this.ship_keep_copies[originId];
+			}
+			this.save();
+			return copies;
 		},
 
 		// Toggle repair timer type

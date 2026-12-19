@@ -2081,6 +2081,14 @@
             "options": {
               "tooltip": "SettingsRequestVerifierShipDestroyTip"
             }
+          },
+          {
+            "id": "rv_ship_destroy_keep",
+            "name": "SettingsRequestVerifierShipDestroyKeep",
+            "type": "check",
+            "options": {
+              "tooltip": "SettingsRequestVerifierShipDestroyKeepTip"
+            }
           }
         ]
       },
