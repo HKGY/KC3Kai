@@ -32,6 +32,7 @@ Instantiate-able class to represent one player
 			this.gearSlots = 500;
 			this.parallelQuestCount = 5;
 			this.monthlyExpedResetTime = 0;
+			this.monthlyExpedDone = [];
 			this.furniture = [1, 38, 72, 102, 133, 164];
 		}
 	};
@@ -244,6 +245,7 @@ Instantiate-able class to represent one player
 			this.gearSlots = playerInfo.gearSlots || 500;
 			this.parallelQuestCount = playerInfo.parallelQuestCount || 5;
 			this.monthlyExpedResetTime = playerInfo.monthlyExpedResetTime || 0;
+			this.monthlyExpedDone = playerInfo.monthlyExpedDone || [];
 			this.furniture = playerInfo.furniture || [1, 38, 72, 102, 133, 164];
 			return true;
 		}
