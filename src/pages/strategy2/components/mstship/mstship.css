@@ -1000,16 +1000,6 @@ of 1240px and up; the column follows it, or the list covers the detail panel */
   background: #c88;
 }
 
-.tab_mstship .shipInfo .tokubest .keep-copies {
-  border: 1px solid #555;
-  background: #ddd;
-}
-
-.tab_mstship .shipInfo .tokubest .keep-copies.specified {
-  border: 1px solid #a60;
-  background: #fc6;
-}
-
 .tab_mstship .shipInfo .tokubest .to-quotes {
   border: 1px solid #242;
   background: #77f;

@@ -328,14 +328,6 @@
 				return false;
 			});
 			
-			// Scroll copies to keep, checked on destroying ships
-			$(".tab_mstship .shipInfo").on("click", ".keep-copies", function(e){
-				ConfigManager.scrollShipKeepCopies(self.currentShipId);
-				self.updateKeepCopies(self.currentShipId);
-				e.preventDefault();
-				return false;
-			});
-			
 			// Link to ship specified by URL hash
 			if(!!KC3StrategyTabs.pageParams[1]){
 				this.showShip(KC3StrategyTabs.pageParams[1]);
@@ -383,16 +375,6 @@
 				 - shipList.offset().top) : 0;
 			shipList.scrollTop(scrollTop);
 			shipList.trigger("lookup");
-		},
-
-		updateKeepCopies :function(ship_id){
-			const copies = ConfigManager.getShipKeepCopies(ship_id);
-			$(".tab_mstship .shipInfo .tokubest .keep-copies")
-				.toggleClass("specified", copies > 1)
-				.attr("title", KC3Meta.term("MasterShipKeepCopiesTip"))
-				.text(copies > 1
-					? KC3Meta.term("MasterShipKeepCopies").format(copies)
-					: KC3Meta.term("MasterShipKeepCopiesNone"));
 		},
 
 		showShip :function(ship_id, switchDamagedGraph, switchCgView, switchAllGraphs){
@@ -1450,8 +1432,6 @@
 				$(".tab_mstship .shipInfo .accordion").show();
 				$(".tab_mstship .shipInfo .tokubest").show();
 				$(".tab_mstship .shipInfo .tokubest .salty-zone").toggle(!!ConfigManager.info_salt);
-				$(".tab_mstship .shipInfo .tokubest .keep-copies").show();
-				this.updateKeepCopies(ship_id);
 				$(".tab_mstship .shipInfo .tokubest .to-quotes").toggle(!!ConfigManager.devOnlyPages);
 				$(".tab_mstship .shipInfo .tokubest .go-back").toggle(KC3Master.isSeasonalShip(ship_id));
 			} else if (KC3Master.isAbyssalShip(ship_id) && !showAllGraphs) {
@@ -1690,7 +1670,6 @@
 				$(".tab_mstship .shipInfo .accordion").hide();
 				$(".tab_mstship .shipInfo .tokubest").show();
 				$(".tab_mstship .shipInfo .tokubest .salty-zone").hide();
-				$(".tab_mstship .shipInfo .tokubest .keep-copies").hide();
 				$(".tab_mstship .shipInfo .tokubest .to-quotes").hide();
 				$(".tab_mstship .shipInfo .tokubest .go-back").toggle(KC3Master.isSeasonalShip(ship_id));
 			}

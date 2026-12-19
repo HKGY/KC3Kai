@@ -268,12 +268,11 @@
 
   function verifyShipDestroy(api_ship_id) {
     const msg = [];
-    // api_ship_id can be "id" or "id1,id2,..."
-    const destroyingShips = String(api_ship_id).split(',')
-      .map((id) => KC3ShipManager.get(id));
 
-    // Warn if destroying the last copy of a ship class
+    // Warn if destroying the last copy of a ship class (api_ship_id can be "id" or "id1,id2,...")
     if (config.rv_ship_destroy) {
+      const destroyingShips = String(api_ship_id).split(',')
+        .map((id) => KC3ShipManager.get(id));
       const lastCopyShips = destroyingShips.filter((ship) => {
           const originId = RemodelDb.originOf(ship.masterId) || ship.masterId;
           const originFilter = (s) => ((RemodelDb.originOf(s.masterId) || s.masterId) === originId);
@@ -283,25 +282,6 @@
         });
       if (lastCopyShips.length) {
         msg.push(KC3Meta.term('RequestVerifierShipDestroyMsg').format(lastCopyShips.map((s) => s.name()).join(', ')));
-      }
-    }
-
-    // Warn if fewer copies than specified to keep will be left, see `ConfigManager.ship_keep_copies`
-    if (config.rv_ship_destroy_keep) {
-      const originOf = (ship) => RemodelDb.originOf(ship.masterId) || ship.masterId;
-      const originIds = [...new Set(destroyingShips.map(originOf))];
-      const belowKeepShips = originIds.map((originId) => {
-          const keepCopies = config.getShipKeepCopies(originId);
-          const destroyingCopies = destroyingShips.filter((s) => originOf(s) === originId).length;
-          const leftCopies = KC3ShipManager.find((s) => originOf(s) === originId).length - destroyingCopies;
-          return { originId, keepCopies, leftCopies };
-        })
-        // Nothing left is the last copy warned above
-        .filter((r) => r.keepCopies > 1 && r.leftCopies < r.keepCopies && !(config.rv_ship_destroy && r.leftCopies <= 0));
-      if (belowKeepShips.length) {
-        msg.push(KC3Meta.term('RequestVerifierShipDestroyKeepMsg').format(belowKeepShips
-          .map((r) => '{0} ({1}/{2})'.format(KC3Meta.shipNameById(r.originId), Math.max(0, r.leftCopies), r.keepCopies))
-          .join(', ')));
       }
     }
 
