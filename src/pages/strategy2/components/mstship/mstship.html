@@ -292,6 +292,7 @@
 
       <div class="tokubest">
         <div class="salty-zone hover" v-if="infoSalt && kind === 'regular'" @click="toggleSalt">{{ $t(saltTerm) }}</div>
+        <div class="keep-copies hover" v-if="kind === 'regular'" :class="{ specified: keepCopies > 1 }" :title="$t('MasterShipKeepCopiesTip')" @click="scrollKeepCopies">{{ keepCopiesText }}</div>
         <div class="to-quotes hover" v-if="devOnly && kind === 'regular'" @click="goQuotes">{{ $t('MasterShipGoQuotes') }}</div>
         <div class="go-back hover" v-if="isSeasonal" @click="goBaseShip">{{ $t('MasterShipGoBack') }}</div>
       </div>
